@@ -1,0 +1,113 @@
+import pytest
+
+
+@pytest.fixture
+def account(client) -> str:
+    res = client.post("/v1/accounts", json={"name": "lab"})
+    assert res.status_code == 201
+    assert res.json()["balance"] == "0.00"
+    return res.json()["id"]
+
+
+def buy(client, account, amount="25", currency="USD", key=None):
+    headers = {"Idempotency-Key": key} if key else {}
+    return client.post(
+        f"/v1/accounts/{account}/purchases",
+        json={"currency": currency, "amount": amount},
+        headers=headers,
+    )
+
+
+def redeem(client, account, tokens, vendor="gpu-cloud", key=None):
+    headers = {"Idempotency-Key": key} if key else {}
+    return client.post(
+        f"/v1/accounts/{account}/redemptions",
+        json={"vendor_id": vendor, "tokens": tokens},
+        headers=headers,
+    )
+
+
+def balance(client, account) -> str:
+    return client.get(f"/v1/accounts/{account}").json()["balance"]
+
+
+def test_buy_then_redeem_moves_the_balance(client, account):
+    res = buy(client, account, "25")
+    assert res.status_code == 201
+    assert res.json()["tokens"] == "2500.00"
+    assert res.json()["balance"] == "2500.00"
+
+    res = redeem(client, account, "500")
+    assert res.status_code == 201
+    body = res.json()
+    assert body["kind"] == "redemption"
+    assert body["tokens"] == "-500.00"
+    assert body["units"] == "2.0000"
+    assert body["balance"] == "2000.00"
+    assert balance(client, account) == "2000.00"
+
+
+def test_balance_is_exact_over_many_fractional_entries(client, account):
+    for _ in range(10):
+        buy(client, account, "0.10", currency="INR")  # 0.12 tokens each
+    assert balance(client, account) == "1.20"
+
+
+def test_cannot_spend_more_than_the_balance(client, account):
+    buy(client, account, "1")  # 100 tokens
+    res = redeem(client, account, "100.01")
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Insufficient balance"
+    assert redeem(client, account, "100").status_code == 201
+    assert balance(client, account) == "0.00"
+
+
+def test_idempotency_key_applies_a_request_once(client, account):
+    first = buy(client, account, "25", key="buy-1")
+    again = buy(client, account, "25", key="buy-1")
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json()["id"] == first.json()["id"]
+    assert balance(client, account) == "2500.00"
+
+    spent = redeem(client, account, "500", key="spend-1")
+    retried = redeem(client, account, "500", key="spend-1")
+    assert (spent.status_code, retried.status_code) == (201, 200)
+    assert balance(client, account) == "2000.00"
+
+
+def test_reusing_an_idempotency_key_for_a_different_request_is_rejected(client, account):
+    buy(client, account, "25", key="k")
+    assert buy(client, account, "30", key="k").status_code == 409
+
+
+def test_ledger_lists_newest_first_with_pagination(client, account):
+    for amount in ["1", "2", "3"]:
+        buy(client, account, amount)
+    page = client.get(f"/v1/accounts/{account}/ledger", params={"limit": 2}).json()
+    assert [e["amount"] for e in page["entries"]] == ["3.00000000", "2.00000000"]
+    rest = client.get(
+        f"/v1/accounts/{account}/ledger", params={"limit": 2, "before_id": page["next_before_id"]}
+    ).json()
+    assert [e["amount"] for e in rest["entries"]] == ["1.00000000"]
+    assert rest["next_before_id"] is None
+
+
+def test_rejects_amounts_that_round_to_nothing(client, account):
+    assert buy(client, account, "0.001", currency="INR").status_code == 422
+    buy(client, account, "1")
+    assert redeem(client, account, "0.01").status_code == 422  # 0.00004 GPU-hours
+    assert redeem(client, account, "1.001", vendor="render-farm").status_code == 422
+    assert balance(client, account) == "100.00"
+
+
+def test_unknown_account_currency_and_vendor(client, account):
+    assert client.get("/v1/accounts/nope").status_code == 404
+    assert client.get("/v1/accounts/nope/ledger").status_code == 404
+    assert buy(client, "nope").status_code == 404
+    assert buy(client, account, currency="XYZ").status_code == 404
+    assert redeem(client, account, "1", vendor="nope").status_code == 404
+
+
+def test_timestamps_are_utc_on_read(client, account):
+    created = client.get(f"/v1/accounts/{account}").json()["created_at"]
+    assert created.endswith("Z") or created.endswith("+00:00")

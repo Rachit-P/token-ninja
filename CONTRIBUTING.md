@@ -38,6 +38,8 @@ The two suites check the same behaviour, so change both together.
   system never issues more tokens or compute than was paid for. Add a property test in
   `tests/test_conversion_properties.py` for any new rule.
 - **Rates are data, not code.** New currencies and vendors go in `api/config/rates.yaml`.
+- **Changed `models.py`?** Add a migration with `uv run alembic revision --autogenerate`, and
+  review it. The ledger is append-only: never add code that updates or deletes entries.
 - **Changed the API?** Run `npm run gen:api` in `app/` and commit `src/api/schema.ts`. CI fails
   if it's stale.
 - **Touching Expo?** Read `app/AGENTS.md` first, and add native packages with `npx expo install`.

@@ -12,7 +12,7 @@ docker compose up -d db          # from the repo root: starts Postgres
 cd api
 cp .env.example .env
 uv sync
-uv run token-ninja-seed          # creates tables and loads config/rates.yaml
+uv run token-ninja-seed          # runs migrations and loads config/rates.yaml
 uv run uvicorn token_ninja_api.main:app --reload
 ```
 
@@ -39,6 +39,57 @@ more tokens or compute than was paid for.
 | GET | `/v1/vendors` | Vendors and their token price per compute unit |
 | POST | `/v1/quotes/purchase` | `{currency, amount}` to tokens |
 | POST | `/v1/quotes/redemption` | `{vendor_id, tokens}` to vendor compute units |
+| POST | `/v1/accounts` | Create an account `{name}` |
+| GET | `/v1/accounts/{id}` | Account and its token balance |
+| GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
+| POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |
+| POST | `/v1/accounts/{id}/redemptions` | Spend tokens `{vendor_id, tokens}` at a vendor |
+
+## Accounts and the token ledger
+
+Each account's tokens live in an **append-only ledger**: a purchase adds an entry with positive
+tokens, a redemption adds one with negative tokens, and nothing is ever updated or deleted. The
+balance is the sum of the entries, so every token can be traced to the entry that moved it.
+
+- Tokens are stored as whole hundredths (`token_cents`, an integer) so balances add up exactly on
+  any database. A redemption can use at most 2 decimal places.
+- A redemption that would overdraw the account returns `409 Insufficient balance`. The account row
+  is locked while an entry is written, so two concurrent redemptions can't both pass the check.
+- Send an `Idempotency-Key` header to make a purchase or redemption safe to retry: the same key
+  returns the original entry (`200`) instead of applying it twice, and reusing a key for a
+  different request returns `409`.
+- `tests/test_postgres_concurrency.py` fires parallel requests at a real Postgres to prove it:
+  20 redemptions racing for 10 tokens' worth of balance never overdraw it, and 10 retries with
+  one key apply once. Run it with `TOKEN_NINJA_TEST_POSTGRES_URL` set to a seeded database;
+  CI does.
+- Purchases record that money was received; collecting payment is out of scope for now.
+- **There is no sign-in yet.** An account's UUID is the only thing protecting it, so don't expose
+  the API publicly until auth exists.
+
+```console
+$ curl -s localhost:8000/v1/accounts -H 'content-type: application/json' -d '{"name": "demo"}'
+{"id":"d6217984-…","name":"demo","created_at":"…","balance":"0.00"}
+$ curl -s localhost:8000/v1/accounts/d6217984-…/purchases -H 'content-type: application/json' \
+    -H 'Idempotency-Key: first-buy' -d '{"currency": "USD", "amount": "25"}'
+{"id":1,"kind":"purchase","tokens":"2500.00",…,"balance":"2500.00"}
+$ curl -s localhost:8000/v1/accounts/d6217984-…/redemptions -H 'content-type: application/json' \
+    -d '{"vendor_id": "gpu-cloud", "tokens": "500"}'
+{"id":2,"kind":"redemption","tokens":"-500.00",…,"units":"2.0000","balance":"2000.00"}
+```
+
+## Database migrations
+
+The schema is managed by [Alembic](https://alembic.sqlalchemy.org) in `migrations/`.
+`token-ninja-seed` applies them for you. After changing `models.py`:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"   # review the file it writes
+uv run alembic upgrade head
+```
+
+A test fails if the models and migrations disagree, and CI also runs the migrations on Postgres.
+**Upgrading a database made before migrations existed** (by the old `create_all` seed): run
+`uv run alembic stamp 0001` once, then `uv run token-ninja-seed`.
 
 ## Layout
 
@@ -47,8 +98,9 @@ src/token_ninja_api/
   conversion.py   pure conversion math (reused later by SIP/SWP jobs)
   models.py       SQLAlchemy tables
   schemas.py      request and response shapes
-  routers/        HTTP endpoints, versioned under /v1
-  seed.py         loads config/rates.yaml into the database
+  routers/        HTTP endpoints, versioned under /v1 (catalog, quotes, accounts)
+  seed.py         migrates the database and loads config/rates.yaml
+migrations/       Alembic migrations
 ```
 
 ## Tests
