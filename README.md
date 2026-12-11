@@ -72,7 +72,7 @@ flowchart LR
   end
   subgraph api["api/ (FastAPI)"]
     Routes["/v1 routes"] --> Conv["conversion.py<br/>pure Decimal math, rounds down"]
-    Routes --> DB[("Postgres<br/>currencies, vendors")]
+    Routes --> DB[("Postgres<br/>currencies, vendors,<br/>accounts, ledger")]
   end
   Client -- "HTTP / JSON" --> Routes
   Rates["config/rates.yaml"] -- "token-ninja-seed" --> DB
@@ -92,8 +92,10 @@ Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firef
 
 - [x] Currency to token quotes, per-vendor redemption quotes
 - [x] iOS (Maestro) and macOS (Playwright WebKit) end-to-end tests on every push
-- [ ] Database migrations (Alembic)
-- [ ] Accounts and an append-only token ledger, so balances exist
+- [x] Database migrations (Alembic)
+- [x] Accounts and an append-only token ledger with balances (API; no sign-in yet)
+- [ ] Account, balance and history screens in the app
+- [ ] Sign-in, so accounts are protected
 - [ ] Token SIP and SWP: scheduled purchases and withdrawals
 - [ ] Android and web E2E workflows
 - [ ] Dashboard

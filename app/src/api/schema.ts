@@ -95,10 +95,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Account */
+        post: operations["create_account_v1_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Account */
+        get: operations["read_account_v1_accounts__account_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Ledger
+         * @description The account's entries, newest first.
+         */
+        get: operations["read_ledger_v1_accounts__account_id__ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy Tokens
+         * @description Convert currency into tokens and credit them to the account.
+         *
+         *     Payment collection is out of scope for now: this records that the money was received.
+         */
+        post: operations["buy_tokens_v1_accounts__account_id__purchases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem Tokens
+         * @description Spend tokens on a vendor's compute and debit them from the account.
+         */
+        post: operations["redeem_tokens_v1_accounts__account_id__redemptions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountIn */
+        AccountIn: {
+            /**
+             * Name
+             * @example My lab
+             */
+            name: string;
+        };
+        /** AccountOut */
+        AccountOut: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Balance */
+            balance: string;
+        };
         /** CurrencyOut */
         CurrencyOut: {
             /** Code */
@@ -108,10 +226,95 @@ export interface components {
             /** Tokens Per Unit */
             tokens_per_unit: string;
         };
+        /**
+         * EntryKind
+         * @enum {string}
+         */
+        EntryKind: "purchase" | "redemption";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** LedgerEntryOut */
+        LedgerEntryOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Tokens
+             * @description Positive when tokens came in, negative when spent.
+             */
+            tokens: string;
+            /** Tokens Per Unit */
+            tokens_per_unit: string;
+            /** Currency */
+            currency: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Vendor Id */
+            vendor_id: string | null;
+            /** Units */
+            units: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** LedgerPage */
+        LedgerPage: {
+            /** Entries */
+            entries: components["schemas"]["LedgerEntryOut"][];
+            /**
+             * Next Before Id
+             * @description Pass as `before_id` to get the next (older) page. Null on the last page.
+             */
+            next_before_id: number | null;
+        };
+        /** PostedEntryOut */
+        PostedEntryOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Tokens
+             * @description Positive when tokens came in, negative when spent.
+             */
+            tokens: string;
+            /** Tokens Per Unit */
+            tokens_per_unit: string;
+            /** Currency */
+            currency: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Vendor Id */
+            vendor_id: string | null;
+            /** Units */
+            units: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Balance
+             * @description The account's balance after this entry.
+             */
+            balance: string;
+        };
+        /** PurchaseIn */
+        PurchaseIn: {
+            /**
+             * Currency
+             * @example USD
+             */
+            currency: string;
+            /**
+             * Amount
+             * @example 25.00
+             */
+            amount: number | string;
         };
         /** PurchaseQuoteIn */
         PurchaseQuoteIn: {
@@ -136,6 +339,19 @@ export interface components {
             tokens_per_unit: string;
             /** Tokens */
             tokens: string;
+        };
+        /** RedemptionIn */
+        RedemptionIn: {
+            /**
+             * Vendor Id
+             * @example gpu-cloud
+             */
+            vendor_id: string;
+            /**
+             * Tokens
+             * @example 500
+             */
+            tokens: number | string;
         };
         /** RedemptionQuoteIn */
         RedemptionQuoteIn: {
@@ -312,6 +528,201 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RedemptionQuoteOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_account_v1_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_account_v1_accounts__account_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ledger_v1_accounts__account_id__ledger_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    buy_tokens_v1_accounts__account_id__purchases_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send the same key when retrying a request; it is applied only once. */
+                "idempotency-key"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseIn"];
+            };
+        };
+        responses: {
+            /** @description Replayed: this Idempotency-Key was already applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostedEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redeem_tokens_v1_accounts__account_id__redemptions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Send the same key when retrying a request; it is applied only once. */
+                "idempotency-key"?: string | null;
+            };
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedemptionIn"];
+            };
+        };
+        responses: {
+            /** @description Replayed: this Idempotency-Key was already applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostedEntryOut"];
+                };
+            };
+            /** @description Not enough tokens, or the Idempotency-Key was reused. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

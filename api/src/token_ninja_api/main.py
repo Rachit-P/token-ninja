@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from token_ninja_api.conversion import ConversionError
-from token_ninja_api.routers import catalog, quotes
+from token_ninja_api.routers import accounts, catalog, quotes
 from token_ninja_api.settings import get_settings
 
 
@@ -32,6 +32,7 @@ def create_app() -> FastAPI:
     # Version the API from day one so the app can keep working while it evolves.
     app.include_router(catalog.router, prefix="/v1")
     app.include_router(quotes.router, prefix="/v1")
+    app.include_router(accounts.router, prefix="/v1")
     return app
 
 

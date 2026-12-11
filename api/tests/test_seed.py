@@ -31,3 +31,4 @@ def test_seed_is_safe_to_rerun_and_updates_rates(tmp_path: Path) -> None:
         assert usd is not None
         assert str(usd.tokens_per_unit) == "120.00000000"
         assert usd.active is False
+    engine.dispose()

@@ -31,6 +31,39 @@ jobs:
       - name: Tests with coverage
         run: uv run pytest -q --cov --cov-report=term-missing
 
+  # Unit tests use SQLite; this checks migrations and row locking on the real database.
+  migrations-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tokenninja
+          POSTGRES_PASSWORD: tokenninja
+          POSTGRES_DB: tokenninja
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tokenninja" --health-interval 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: api
+    env:
+      TOKEN_NINJA_DATABASE_URL: postgresql+psycopg://tokenninja:tokenninja@localhost:5432/tokenninja
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Migrate and seed
+        run: uv run token-ninja-seed
+      - name: Models match migrations
+        run: uv run alembic check
+      - name: Concurrency tests (overdraw and idempotency races)
+        run: uv run pytest -q tests/test_postgres_concurrency.py
+        env:
+          TOKEN_NINJA_TEST_POSTGRES_URL: postgresql+psycopg://tokenninja:tokenninja@localhost:5432/tokenninja
+      - name: Downgrade and upgrade again
+        run: uv run alembic downgrade base && uv run alembic upgrade head
+
   app:
     runs-on: ubuntu-latest
     defaults:

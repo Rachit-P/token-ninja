@@ -34,3 +34,15 @@ def _quantize(value: Decimal, quantum: Decimal) -> Decimal:
         return value.quantize(quantum, rounding=ROUND_DOWN)
     except InvalidOperation as exc:  # result needs more digits than Decimal's precision
         raise ConversionError("amount is too large to convert") from exc
+
+
+def tokens_to_cents(tokens: Decimal) -> int:
+    """Whole hundredths of a token, the ledger's storage unit. Rejects finer amounts."""
+    cents = tokens / TOKEN_QUANTUM
+    if cents != cents.to_integral_value():
+        raise ConversionError("tokens can have at most 2 decimal places")
+    return int(cents)
+
+
+def cents_to_tokens(cents: int) -> Decimal:
+    return Decimal(cents) * TOKEN_QUANTUM

@@ -1,7 +1,21 @@
+from datetime import UTC, datetime
 from decimal import Decimal
+from enum import StrEnum
+from uuid import uuid4
 
-from sqlalchemy import Boolean, Numeric, String
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 from token_ninja_api.db import Base
 
@@ -34,3 +48,64 @@ class Vendor(Base):
     unit: Mapped[str] = mapped_column(String(64))
     tokens_per_unit: Mapped[Decimal] = mapped_column(Rate)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class UTCDateTime(TypeDecorator[datetime]):
+    """A timestamp that always comes back timezone-aware in UTC.
+
+    Postgres keeps the zone; SQLite drops it, so naive values read back are marked as UTC.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+
+
+class Account(Base):
+    """Someone who holds tokens. There is no sign-in yet: the id is an unguessable UUID."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    name: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now)
+
+
+class EntryKind(StrEnum):
+    PURCHASE = "purchase"
+    REDEMPTION = "redemption"
+
+
+class LedgerEntry(Base):
+    """One movement of tokens in or out of an account.
+
+    The ledger is append-only: rows are never updated or deleted, and an account's balance is
+    the sum of its entries. Tokens are stored as whole hundredths (`token_cents`) so sums are
+    exact on every database, including SQLite, which would otherwise add decimals as floats.
+    """
+
+    __tablename__ = "ledger_entries"
+    __table_args__ = (
+        UniqueConstraint("account_id", "idempotency_key", name="uq_ledger_idempotency"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[str] = mapped_column(ForeignKey("accounts.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    # Positive for tokens in, negative for tokens out.
+    token_cents: Mapped[int] = mapped_column(BigInteger)
+    tokens_per_unit: Mapped[Decimal] = mapped_column(Rate)
+    currency: Mapped[str | None] = mapped_column(ForeignKey("currencies.code"))
+    amount: Mapped[Decimal | None] = mapped_column(Rate)
+    vendor_id: Mapped[str | None] = mapped_column(ForeignKey("vendors.id"))
+    units: Mapped[Decimal | None] = mapped_column(Rate)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now)
