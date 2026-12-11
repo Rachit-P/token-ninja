@@ -23,7 +23,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "gen:api": "npx -y openapi-typescript@7 http://localhost:8000/openapi.json -o src/api/schema.ts",
+    "gen:api": "../scripts/gen-api-types.sh",
     "test:web": "playwright test",
     "test:ios": "maestro test e2e/ios",
     "ios:sim": "../scripts/build-ios-sim.sh && xcrun simctl launch booted com.rachitp.tokenninja"

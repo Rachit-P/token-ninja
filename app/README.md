@@ -32,11 +32,14 @@ computer's LAN address, for example `http://192.168.1.20:8000`. Add that origin 
 ## API types
 
 `src/api/schema.ts` is generated from the API's OpenAPI spec, so the app's request and response
-types always match the backend. After changing the API, with it running, regenerate with:
+types always match the backend. After changing the API, regenerate it (no running server
+needed, the spec is built from the code):
 
 ```bash
 npm run gen:api
 ```
+
+CI regenerates it too and fails if the committed file is out of date.
 
 ## Checks
 

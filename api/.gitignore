@@ -6,3 +6,4 @@ __pycache__/
 .env
 e2e.db
 e2e-api.log
+.coverage
