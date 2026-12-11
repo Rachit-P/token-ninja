@@ -54,6 +54,12 @@ src/token_ninja_api/
 ## Tests
 
 ```bash
-uv run pytest        # uses in-memory SQLite, no Postgres needed
+uv run pytest --cov   # in-memory SQLite, no Postgres needed; fails under 85% coverage
 uv run ruff check .
+uv run ruff format --check .
+uv run mypy           # strict type checking
 ```
+
+`tests/test_conversion_properties.py` uses [Hypothesis](https://hypothesis.readthedocs.io) to
+check the money rules on thousands of generated inputs: conversions never over-issue tokens or
+compute, never round by a full quantum or more, and more money never buys fewer tokens.

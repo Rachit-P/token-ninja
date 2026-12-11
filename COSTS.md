@@ -12,7 +12,8 @@ Prices and allowances change, so check the linked pages before relying on a numb
 | [Playwright](https://playwright.dev) | Web and WebKit (Mac) E2E tests | Open source (Apache 2.0) | Nothing. Only optional third-party cloud browser grids are paid. |
 | [Maestro CLI](https://maestro.mobile.dev) | iOS E2E tests (Android later) | Open source, runs on our own CI runners | **Maestro Cloud** (hosted devices and parallel runs) is paid. **We don't use it.** |
 | [Expo SDK and Expo Go](https://expo.dev) | App framework, running the app on a phone during development | Open source / free app | Nothing for local development. |
-| [FastAPI](https://fastapi.tiangolo.com), [uv](https://docs.astral.sh/uv/), SQLAlchemy, ruff | Backend and tooling | Open source | Nothing. |
+| [FastAPI](https://fastapi.tiangolo.com), [uv](https://docs.astral.sh/uv/), SQLAlchemy, ruff, mypy, Hypothesis, pytest-cov, openapi-typescript | Backend, tests and tooling | Open source | Nothing. |
+| [Dependabot](https://docs.github.com/en/code-security/dependabot) | Weekly dependency update PRs | Free on all GitHub repositories | Nothing. Its PRs do trigger CI runs, which matters only if the repo goes private. |
 | [PostgreSQL](https://www.postgresql.org) via Docker | Local database | Open source, runs on your machine | Nothing locally. Hosting is a separate cost (see below). |
 
 ## Will cost money when we ship
