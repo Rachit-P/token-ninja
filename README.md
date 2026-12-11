@@ -1,12 +1,48 @@
 # token-ninja 🥷
 
+[![CI](https://github.com/Rachit-P/token-ninja/actions/workflows/ci.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/ci.yml)
+[![E2E iOS](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-ios.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-ios.yml)
+[![E2E macOS](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-macos.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-macos.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
+
 **Convert currency into compute tokens, and plan how you buy and spend them.**
+
+<p align="center">
+  <img src="docs/screenshot-web.png" alt="token-ninja quoting 25 USD as 2500 tokens, and 500 tokens as 2 GPU-hours at GPU Cloud" width="380">
+</p>
 
 ## The idea
 
 We expect tokens to become an everyday digital currency. Instead of paying for compute in dollars or rupees, people and teams will hold tokens and spend them to rent compute for different tasks, such as running AI models, training jobs, rendering or data processing.
 
 token-ninja is an app for that future. It lets you turn regular currency into tokens and manage your token balance the way you would manage an investment portfolio.
+
+## Quickstart
+
+Needs [uv](https://docs.astral.sh/uv/) and Node 22. No database to install: this uses SQLite.
+
+```bash
+git clone https://github.com/Rachit-P/token-ninja && cd token-ninja
+./scripts/start-api-for-e2e.sh            # API on http://localhost:8000, docs at /docs
+cd app && npm install && npx expo start --web   # app on http://localhost:8081
+```
+
+Or ask the API directly:
+
+```console
+$ curl -s localhost:8000/v1/quotes/purchase -H 'content-type: application/json' \
+    -d '{"currency": "USD", "amount": "25"}'
+{"currency":"USD","amount":"25","tokens_per_unit":"100.00000000","tokens":"2500.00"}
+
+$ curl -s localhost:8000/v1/quotes/redemption -H 'content-type: application/json' \
+    -d '{"vendor_id": "gpu-cloud", "tokens": "500"}'
+{"vendor_id":"gpu-cloud","tokens":"500","tokens_per_unit":"250.00000000","unit":"GPU-hour","units":"2.0000"}
+```
+
+Stop the API with `pkill -f "uvicorn token_ninja_api"`. For Postgres and the iOS app, see
+[`api/`](api/README.md) and [`app/`](app/README.md).
 
 ## Planned features
 
@@ -27,22 +63,42 @@ Tokens are priced like credit card reward points: each vendor sets how many toke
 | [`api/`](api/) | Backend: rates, conversion math, HTTP API | Python, FastAPI, Postgres |
 | [`app/`](app/) | Client for iPhone and Mac | Expo (React Native + TypeScript) |
 
-The two are separate apps that deploy independently and talk only over HTTP. The app's API types are generated from the backend's OpenAPI spec. See each folder's README to run it.
+The two are separate apps that deploy independently and talk only over HTTP. The app's API types are generated from the backend's OpenAPI spec, and CI fails if they fall out of date. See each folder's README to run it.
+
+```mermaid
+flowchart LR
+  subgraph app["app/ (Expo)"]
+    UI["iPhone, Mac and web UI"] --> Client["Typed client<br/>(generated from OpenAPI)"]
+  end
+  subgraph api["api/ (FastAPI)"]
+    Routes["/v1 routes"] --> Conv["conversion.py<br/>pure Decimal math, rounds down"]
+    Routes --> DB[("Postgres<br/>currencies, vendors")]
+  end
+  Client -- "HTTP / JSON" --> Routes
+  Rates["config/rates.yaml"] -- "token-ninja-seed" --> DB
+```
 
 ## Tests on every push
 
 | Workflow | Platform | How |
 | --- | --- | --- |
-| CI | API and app code | pytest, ruff, TypeScript typecheck |
+| CI | API and app code | pytest with Hypothesis property tests and a coverage floor, ruff, mypy (strict), TypeScript typecheck, API type drift check |
 | E2E iOS | iPhone app | Maestro drives a Release build in the iOS Simulator (`app/e2e/ios`) |
 | E2E macOS | Mac | Playwright drives the web build in WebKit, Safari's engine (`app/e2e/web`) |
 
 Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firefox) will get their own workflows, reusing the same tests. See [COSTS.md](COSTS.md) for what is free and what could become paid.
 
-## Status
+## Roadmap
 
-Early stage. The first version converts currency to tokens and quotes token redemption at different vendors. SIP and SWP scheduling come next.
+- [x] Currency to token quotes, per-vendor redemption quotes
+- [x] iOS (Maestro) and macOS (Playwright WebKit) end-to-end tests on every push
+- [ ] Database migrations (Alembic)
+- [ ] Accounts and an append-only token ledger, so balances exist
+- [ ] Token SIP and SWP: scheduled purchases and withdrawals
+- [ ] Android and web E2E workflows
+- [ ] Dashboard
 
 ## Contributing
 
-Ideas and feedback are welcome. Open an issue to start a discussion.
+Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to set
+up, run the checks and open a PR. To report a security problem, see [SECURITY.md](SECURITY.md).
