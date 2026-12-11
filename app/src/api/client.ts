@@ -15,9 +15,24 @@ export class ApiError extends Error {}
 /** Thrown when the caller cancelled the request; callers should ignore it, not show it. */
 export class AbortedError extends Error {}
 
-type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+type Options = {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  /**
+   * Retry once if the connection drops before a response arrives. Only for requests that are
+   * safe to send twice (reads and quotes). Defaults to true for GET.
+   */
+  retry?: boolean;
+};
 
-async function request<T>(path: string, { method = 'GET', body, signal }: Options = {}): Promise<T> {
+/** Attempts per request when `retry` is on. */
+const MAX_ATTEMPTS = 2;
+
+async function request<T>(
+  path: string,
+  { method = 'GET', body, signal, retry = method === 'GET' }: Options = {},
+): Promise<T> {
   // One controller per request, fired by either the caller's signal or the timeout.
   const controller = new AbortController();
   let timedOut = false;
@@ -30,18 +45,23 @@ async function request<T>(path: string, { method = 'GET', body, signal }: Option
   signal?.addEventListener('abort', onCallerAbort);
 
   try {
-    let res: Response;
-    try {
-      res = await fetch(`${BASE_URL}${path}`, {
-        method,
-        headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } catch {
-      if (timedOut) throw new ApiError('The API took too long to respond. Try again.');
-      if (signal?.aborted) throw new AbortedError();
-      throw new ApiError(`Can't reach the API at ${BASE_URL}`);
+    let res: Response | undefined;
+    for (let attempt = 1; res === undefined; attempt++) {
+      try {
+        res = await fetch(`${BASE_URL}${path}`, {
+          method,
+          headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
+        });
+      } catch {
+        if (timedOut) throw new ApiError('The API took too long to respond. Try again.');
+        if (signal?.aborted) throw new AbortedError();
+        // A keep-alive connection the server already closed fails the next request at once.
+        // iOS retries that itself only for GETs, so retry safe POSTs (quotes) here too.
+        if (retry && attempt < MAX_ATTEMPTS) continue;
+        throw new ApiError(`Can't reach the API at ${BASE_URL}`);
+      }
     }
     if (!res.ok) {
       const payload = await res.json().catch(() => null);
@@ -72,11 +92,13 @@ export const api = {
       method: 'POST',
       body: { currency, amount },
       signal,
+      retry: true, // quotes change nothing, so sending one twice is harmless
     }),
   quoteRedemption: (vendorId: string, tokens: string, signal?: AbortSignal) =>
     request<RedemptionQuote>('/v1/quotes/redemption', {
       method: 'POST',
       body: { vendor_id: vendorId, tokens },
       signal,
+      retry: true,
     }),
 };
