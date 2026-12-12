@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react';
 import { Text } from 'react-native';
 
 import { api, Vendor } from './api/client';
-import { AmountInput, Card, Chips, Result } from './components/ui';
+import { AmountInput, Card, Chips, makeStyles, Result } from './components/ui';
 import { isPositiveAmount, sanitizeAmount, trimDecimal } from './format';
+import { useThemedStyles } from './theme';
 import { useQuote } from './useQuote';
 
 export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
   const [vendorId, setVendorId] = useState(vendors[0]?.id);
   const [tokens, setTokens] = useState('');
   const vendor = vendors.find((v) => v.id === vendorId);
+  const styles = useThemedStyles(makeStyles);
 
   const key = vendorId && isPositiveAmount(tokens) ? `${vendorId}|${tokens}` : null;
   const { data, error, pending } = useQuote(key, (signal) =>
@@ -19,14 +21,9 @@ export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
 
   return (
     <Card title="Spend tokens on compute">
-      <Chips
-        options={options}
-        selected={vendorId}
-        testIDPrefix="vendor"
-        onSelect={setVendorId}
-      />
+      <Chips options={options} selected={vendorId} testIDPrefix="vendor" onSelect={setVendorId} />
       {vendor && (
-        <Text>
+        <Text style={styles.text}>
           {trimDecimal(vendor.tokens_per_unit)} tokens per {vendor.unit}
         </Text>
       )}
@@ -40,7 +37,9 @@ export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
         testID="redeem-result"
         pending={pending}
         error={error}
-        text={data && `${trimDecimal(data.tokens)} tokens = ${trimDecimal(data.units)} ${data.unit}`}
+        text={
+          data && `${trimDecimal(data.tokens)} tokens = ${trimDecimal(data.units)} ${data.unit}`
+        }
       />
     </Card>
   );

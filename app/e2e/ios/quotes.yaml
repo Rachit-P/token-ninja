@@ -9,6 +9,19 @@ appId: com.rachitp.tokenninja
       id: currency-USD
     timeout: 30000
 
+# Theme toggle: switching themes re-renders everything and must keep the app usable.
+# (The colors themselves are checked in e2e/web, where they can be read.)
+- tapOn:
+    id: theme-dark
+- assertVisible:
+    id: currency-USD
+- tapOn:
+    id: theme-light
+- assertVisible:
+    id: currency-USD
+- tapOn:
+    id: theme-system
+
 # Buy tokens
 - tapOn:
     id: currency-USD
