@@ -1,15 +1,51 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AbortedError, api, ApiError, Currency, Vendor } from './src/api/client';
 import { BuyTokens } from './src/BuyTokens';
 import { RedeemTokens } from './src/RedeemTokens';
+import { Colors, ThemePreference, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
+import { Chips } from './src/components/ui';
 
 type Catalog = { currencies: Currency[]; vendors: Vendor[] };
 
+const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
 export default function App() {
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <Home />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function ThemeToggle() {
+  const { preference, setPreference } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.themeRow}>
+      <Text style={styles.themeLabel}>Theme</Text>
+      <Chips
+        options={THEME_OPTIONS}
+        selected={preference}
+        onSelect={setPreference}
+        testIDPrefix="theme"
+      />
+    </View>
+  );
+}
+
+function Home() {
+  const styles = useThemedStyles(makeStyles);
+  const { scheme } = useTheme();
   const [catalog, setCatalog] = useState<Catalog>();
   const [error, setError] = useState<string>();
   // Bumped by "Try again" to reload the catalog after a failure, instead of needing an app restart.
@@ -29,52 +65,54 @@ export default function App() {
   }, [attempt]);
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.title}>token-ninja</Text>
-          <Text style={styles.subtitle}>Turn currency into compute tokens.</Text>
-          {error && (
-            <>
-              <Text testID="catalog-error" style={styles.error}>
-                {error}
-              </Text>
-              <Pressable
-                testID="catalog-retry"
-                accessibilityRole="button"
-                onPress={retry}
-                style={styles.retry}
-              >
-                <Text style={styles.retryText}>Try again</Text>
-              </Pressable>
-            </>
-          )}
-          {!catalog && !error && <ActivityIndicator />}
-          {catalog && (
-            <>
-              <BuyTokens currencies={catalog.currencies} />
-              <RedeemTokens vendors={catalog.vendors} />
-            </>
-          )}
-        </ScrollView>
-        <StatusBar style="auto" />
-      </SafeAreaView>
-    </SafeAreaProvider>
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>token-ninja</Text>
+        <Text style={styles.subtitle}>Turn currency into compute tokens.</Text>
+        <ThemeToggle />
+        {error && (
+          <>
+            <Text testID="catalog-error" style={styles.error}>
+              {error}
+            </Text>
+            <Pressable
+              testID="catalog-retry"
+              accessibilityRole="button"
+              onPress={retry}
+              style={styles.retry}
+            >
+              <Text style={styles.retryText}>Try again</Text>
+            </Pressable>
+          </>
+        )}
+        {!catalog && !error && <ActivityIndicator color={styles.title.color} />}
+        {catalog && (
+          <>
+            <BuyTokens currencies={catalog.currencies} />
+            <RedeemTokens vendors={catalog.vendors} />
+          </>
+        )}
+      </ScrollView>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f4f5f7' },
-  content: { padding: 20, gap: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  title: { fontSize: 32, fontWeight: '700' },
-  subtitle: { fontSize: 16, color: '#475467' },
-  error: { color: '#b42318' },
-  retry: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: '#111827',
-  },
-  retryText: { color: '#fff', fontWeight: '600' },
-});
+const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.background },
+    content: { padding: 20, gap: 16, maxWidth: 640, width: '100%', alignSelf: 'center' },
+    title: { fontSize: 32, fontWeight: '700', color: c.text },
+    subtitle: { fontSize: 16, color: c.mutedText },
+    themeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    themeLabel: { fontSize: 14, color: c.mutedText },
+    error: { color: c.error },
+    retry: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 999,
+      backgroundColor: c.accent,
+    },
+    retryText: { color: c.onAccent, fontWeight: '600' },
+  });

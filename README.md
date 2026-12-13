@@ -10,7 +10,8 @@
 **Convert currency into compute tokens, and plan how you buy and spend them.**
 
 <p align="center">
-  <img src="docs/screenshot-web.png" alt="token-ninja quoting 25 USD as 2500 tokens, and 500 tokens as 2 GPU-hours at GPU Cloud" width="380">
+  <img src="docs/screenshot-web.png" alt="token-ninja in light mode, quoting 25 USD as 2500 tokens and 500 tokens as 2 GPU-hours at GPU Cloud" width="320">
+  <img src="docs/screenshot-web-dark.png" alt="The same screen in dark mode" width="320">
 </p>
 
 ## The idea
@@ -94,6 +95,7 @@ Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firef
 - [x] iOS (Maestro) and macOS (Playwright WebKit) end-to-end tests on every push
 - [x] Database migrations (Alembic)
 - [x] Accounts and an append-only token ledger with balances (API; no sign-in yet)
+- [x] Light and dark themes, following the device or picked in the app
 - [ ] Account, balance and history screens in the app
 - [ ] Sign-in, so accounts are protected
 - [ ] Token SIP and SWP: scheduled purchases and withdrawals

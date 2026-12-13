@@ -1,7 +1,10 @@
 import { memo, ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Colors, useTheme, useThemedStyles } from '../theme';
+
 export function Card({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{title}</Text>
@@ -21,6 +24,7 @@ function ChipsInner<T extends string>({
   onSelect: (value: T) => void;
   testIDPrefix: string;
 }) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.chips}>
       {options.map((option) => {
@@ -53,10 +57,14 @@ export function AmountInput({
   placeholder: string;
   testID: string;
 }) {
+  const styles = useThemedStyles(makeStyles);
+  const { colors, scheme } = useTheme();
   return (
     <TextInput
       testID={testID}
       style={styles.input}
+      placeholderTextColor={colors.placeholder}
+      keyboardAppearance={scheme}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
@@ -79,6 +87,7 @@ export function Result({
   pending?: boolean;
   testID: string;
 }) {
+  const styles = useThemedStyles(makeStyles);
   if (error)
     return (
       <Text testID={testID} style={styles.error}>
@@ -94,42 +103,45 @@ export function Result({
   return null;
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  cardTitle: { fontSize: 18, fontWeight: '600' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#d0d5dd',
-  },
-  chipActive: { backgroundColor: '#111827', borderColor: '#111827' },
-  chipText: { color: '#111827' },
-  chipTextActive: { color: '#fff' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d0d5dd',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  result: { fontSize: 16, fontWeight: '500' },
-  // A result for older inputs, shown dimmed while the new quote loads.
-  stale: { opacity: 0.4 },
-  error: { color: '#b42318' },
-});
+export const makeStyles = (c: Colors) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: c.card,
+      borderRadius: 16,
+      padding: 16,
+      gap: 12,
+      shadowColor: '#000',
+      shadowOpacity: c.shadowOpacity,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 2 },
+    },
+    cardTitle: { fontSize: 18, fontWeight: '600', color: c.text },
+    text: { color: c.text },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    chipActive: { backgroundColor: c.accent, borderColor: c.accent },
+    chipText: { color: c.text },
+    chipTextActive: { color: c.onAccent },
+    input: {
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 16,
+      color: c.text,
+    },
+    result: { fontSize: 16, fontWeight: '500', color: c.text },
+    // A result for older inputs, shown dimmed while the new quote loads.
+    stale: { opacity: 0.4 },
+    error: { color: c.error },
+  });
 
 /** Re-renders only when its options or selection change, not on every keystroke. */
 export const Chips = memo(ChipsInner) as typeof ChipsInner;
