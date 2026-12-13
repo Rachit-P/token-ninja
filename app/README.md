@@ -29,6 +29,14 @@ On a physical iPhone, `localhost` points at the phone, so set `EXPO_PUBLIC_API_U
 computer's LAN address, for example `http://192.168.1.20:8000`. Add that origin to the API's
 `TOKEN_NINJA_CORS_ORIGINS` only if you also run the app in a browser.
 
+## Themes
+
+The app has light and dark themes (`src/theme.tsx`). It follows the device setting until the
+user picks System, Light or Dark at the top of the screen, and remembers that choice with
+AsyncStorage. Components get colors from `useTheme()` and build styles with
+`useThemedStyles(makeStyles)`, so add new colors to both palettes there instead of hard-coding
+them.
+
 ## API types
 
 `src/api/schema.ts` is generated from the API's OpenAPI spec, so the app's request and response
