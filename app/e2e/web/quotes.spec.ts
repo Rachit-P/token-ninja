@@ -53,3 +53,49 @@ test('the theme follows the system until a theme is picked, and remembers it', a
   await page.getByTestId('theme-system').click();
   await expect.poll(background).toBe('rgb(12, 17, 29)');
 });
+
+test('a wallet keeps a balance and a history of buys and spends', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('0');
+  await expect(page.getByTestId('history-empty')).toBeVisible();
+
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('25');
+  await page.getByTestId('purchase-submit').click();
+  await expect(page.getByTestId('purchase-status')).toHaveText(
+    'Added 2500 tokens. Balance: 2500 tokens.',
+  );
+  await expect(page.getByTestId('wallet-balance')).toHaveText('2500');
+  await expect(page.getByTestId('purchase-amount')).toHaveValue('');
+
+  await page.getByTestId('vendor-gpu-cloud').click();
+  await page.getByTestId('redeem-tokens').fill('500');
+  await page.getByTestId('redeem-submit').click();
+  await expect(page.getByTestId('redeem-status')).toHaveText(
+    'Spent 500 tokens on 2 GPU-hour. Balance: 2000 tokens.',
+  );
+  await expect(page.getByTestId('wallet-balance')).toHaveText('2000');
+
+  // Can't spend more than the wallet holds.
+  await page.getByTestId('redeem-tokens').fill('5000');
+  await page.getByTestId('redeem-submit').click();
+  await expect(page.getByTestId('redeem-status')).toHaveText('Not enough tokens in your wallet');
+  await expect(page.getByTestId('wallet-balance')).toHaveText('2000');
+
+  // Newest first, and the wallet is still there after a reload.
+  const history = page.locator('[data-testid^="history-entry-"]');
+  await expect(history).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('2000');
+  await expect(history).toHaveCount(2);
+  await expect(history.nth(0)).toContainText('Spent 500 tokens on 2 GPU-hour at GPU Cloud');
+  await expect(history.nth(1)).toContainText('Bought 2500 tokens with 25 USD');
+});
+
+test('quotes work without a wallet, and there is nothing to buy with', async ({ page }) => {
+  await expect(page.getByTestId('wallet-create')).toBeVisible();
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('25');
+  await expect(page.getByTestId('purchase-result')).toContainText('2500 tokens');
+  await expect(page.getByTestId('purchase-submit')).toHaveCount(0);
+});

@@ -23,6 +23,7 @@ const light = {
   onAccent: '#ffffff',
   placeholder: '#98a2b3',
   error: '#b42318',
+  success: '#067647',
   shadowOpacity: 0.06,
 };
 
@@ -38,6 +39,7 @@ const dark: Colors = {
   onAccent: '#0c111d',
   placeholder: '#61646c',
   error: '#f97066',
+  success: '#47cd89',
   shadowOpacity: 0,
 };
 
