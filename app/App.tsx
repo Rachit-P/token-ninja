@@ -8,6 +8,8 @@ import { BuyTokens } from './src/BuyTokens';
 import { RedeemTokens } from './src/RedeemTokens';
 import { Colors, ThemePreference, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
 import { Chips } from './src/components/ui';
+import { HistoryCard, WalletCard } from './src/Wallet';
+import { WalletProvider } from './src/walletContext';
 
 type Catalog = { currencies: Currency[]; vendors: Vendor[] };
 
@@ -21,7 +23,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <Home />
+        <WalletProvider>
+          <Home />
+        </WalletProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
@@ -88,8 +92,10 @@ function Home() {
         {!catalog && !error && <ActivityIndicator color={styles.title.color} />}
         {catalog && (
           <>
+            <WalletCard />
             <BuyTokens currencies={catalog.currencies} />
             <RedeemTokens vendors={catalog.vendors} />
+            <HistoryCard vendors={catalog.vendors} />
           </>
         )}
       </ScrollView>

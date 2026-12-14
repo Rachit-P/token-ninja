@@ -46,6 +46,32 @@ function ChipsInner<T extends string>({
   );
 }
 
+export function Button({
+  label,
+  onPress,
+  testID,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  testID: string;
+  disabled?: boolean;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.button, disabled && styles.buttonDisabled]}
+    >
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function AmountInput({
   value,
   onChangeText,
@@ -137,6 +163,17 @@ export const makeStyles = (c: Colors) =>
       fontSize: 16,
       color: c.text,
     },
+    button: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 999,
+      backgroundColor: c.accent,
+    },
+    buttonDisabled: { opacity: 0.4 },
+    buttonText: { color: c.onAccent, fontWeight: '600' },
+    mutedText: { color: c.mutedText },
+    success: { color: c.success },
     result: { fontSize: 16, fontWeight: '500', color: c.text },
     // A result for older inputs, shown dimmed while the new quote loads.
     stale: { opacity: 0.4 },

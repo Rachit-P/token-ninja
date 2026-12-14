@@ -37,6 +37,18 @@ AsyncStorage. Components get colors from `useTheme()` and build styles with
 `useThemedStyles(makeStyles)`, so add new colors to both palettes there instead of hard-coding
 them.
 
+## Wallet
+
+`src/walletContext.tsx` holds the user's wallet: one account on the API, its balance and its
+history. "Create wallet" makes the account and saves its id with AsyncStorage, so the same wallet
+opens on the next launch. Once there is a wallet, each quote gets a Buy or Spend button that posts
+to the ledger. Every buy or spend sends a fresh `Idempotency-Key`, so the client can safely
+resend it after a dropped connection without charging twice.
+
+There is no sign-in yet, so the saved account id is the only thing that grants access to the
+wallet. If the API no longer knows that id (for example, a fresh local database), the app forgets
+it and offers to create a new wallet.
+
 ## API types
 
 `src/api/schema.ts` is generated from the API's OpenAPI spec, so the app's request and response

@@ -5,12 +5,24 @@ export type Currency = Schemas['CurrencyOut'];
 export type Vendor = Schemas['VendorOut'];
 export type PurchaseQuote = Schemas['PurchaseQuoteOut'];
 export type RedemptionQuote = Schemas['RedemptionQuoteOut'];
+export type Account = Schemas['AccountOut'];
+export type LedgerEntry = Schemas['LedgerEntryOut'];
+export type LedgerPage = Schemas['LedgerPage'];
+export type PostedEntry = Schemas['PostedEntryOut'];
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 /** Give up on a request after this long instead of waiting forever on a hung connection. */
 const TIMEOUT_MS = 10_000;
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** The HTTP status, or undefined when no response arrived. */
+    readonly status?: number,
+  ) {
+    super(message);
+  }
+}
 
 /** Thrown when the caller cancelled the request; callers should ignore it, not show it. */
 export class AbortedError extends Error {}
@@ -18,10 +30,12 @@ export class AbortedError extends Error {}
 type Options = {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
   /**
    * Retry once if the connection drops before a response arrives. Only for requests that are
-   * safe to send twice (reads and quotes). Defaults to true for GET.
+   * safe to send twice (reads, quotes, and writes that carry an Idempotency-Key). Defaults to
+   * true for GET.
    */
   retry?: boolean;
 };
@@ -31,7 +45,7 @@ const MAX_ATTEMPTS = 2;
 
 async function request<T>(
   path: string,
-  { method = 'GET', body, signal, retry = method === 'GET' }: Options = {},
+  { method = 'GET', body, headers, signal, retry = method === 'GET' }: Options = {},
 ): Promise<T> {
   // One controller per request, fired by either the caller's signal or the timeout.
   const controller = new AbortController();
@@ -50,7 +64,10 @@ async function request<T>(
       try {
         res = await fetch(`${BASE_URL}${path}`, {
           method,
-          headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+          headers: {
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...headers,
+          },
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal,
         });
@@ -65,7 +82,7 @@ async function request<T>(
     }
     if (!res.ok) {
       const payload = await res.json().catch(() => null);
-      throw new ApiError(errorMessage(payload, res.status));
+      throw new ApiError(errorMessage(payload, res.status), res.status);
     }
     return (await res.json()) as T;
   } finally {
@@ -84,6 +101,9 @@ function errorMessage(payload: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
+/** History entries fetched per page. */
+export const LEDGER_PAGE_SIZE = 20;
+
 export const api = {
   listCurrencies: (signal?: AbortSignal) => request<Currency[]>('/v1/currencies', { signal }),
   listVendors: (signal?: AbortSignal) => request<Vendor[]>('/v1/vendors', { signal }),
@@ -101,4 +121,39 @@ export const api = {
       signal,
       retry: true,
     }),
+
+  createAccount: (name: string, signal?: AbortSignal) =>
+    // Not retried: a retry after a dropped response would create a second, empty account.
+    request<Account>('/v1/accounts', { method: 'POST', body: { name }, signal }),
+  getAccount: (accountId: string, signal?: AbortSignal) =>
+    request<Account>(`/v1/accounts/${encodeURIComponent(accountId)}`, { signal }),
+  getLedger: (accountId: string, beforeId?: number, signal?: AbortSignal) =>
+    request<LedgerPage>(
+      `/v1/accounts/${encodeURIComponent(accountId)}/ledger?limit=${LEDGER_PAGE_SIZE}` +
+        (beforeId === undefined ? '' : `&before_id=${beforeId}`),
+      { signal },
+    ),
+  buyTokens: (accountId: string, currency: string, amount: string, idempotencyKey: string) =>
+    request<PostedEntry>(`/v1/accounts/${encodeURIComponent(accountId)}/purchases`, {
+      method: 'POST',
+      body: { currency, amount },
+      headers: { 'Idempotency-Key': idempotencyKey },
+      retry: true, // the key makes a resend apply only once
+    }),
+  redeemTokens: (accountId: string, vendorId: string, tokens: string, idempotencyKey: string) =>
+    request<PostedEntry>(`/v1/accounts/${encodeURIComponent(accountId)}/redemptions`, {
+      method: 'POST',
+      body: { vendor_id: vendorId, tokens },
+      headers: { 'Idempotency-Key': idempotencyKey },
+      retry: true,
+    }),
 };
+
+/**
+ * A fresh key for one buy or spend. Sent with the request so a retry of it is applied only once.
+ * It only needs to be unique per account, not secret.
+ */
+export function newIdempotencyKey(): string {
+  const random = () => Math.random().toString(36).slice(2, 10);
+  return `${Date.now().toString(36)}-${random()}${random()}`;
+}

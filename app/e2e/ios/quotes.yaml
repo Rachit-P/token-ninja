@@ -22,6 +22,15 @@ appId: com.rachitp.tokenninja
 - tapOn:
     id: theme-system
 
+# Wallet: starts empty
+- tapOn:
+    id: wallet-create
+- extendedWaitUntil:
+    visible:
+      id: wallet-balance
+      text: "0"
+    timeout: 10000
+
 # Buy tokens
 - tapOn:
     id: currency-USD
@@ -38,6 +47,12 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "25 INR = 30 tokens \\(1 INR = 1.2 tokens\\)"
     timeout: 10000
+# Buying puts the tokens in the wallet
+- tapOn:
+    id: purchase-submit
+- extendedWaitUntil:
+    visible: "Added 30 tokens\\. Balance: 30 tokens\\."
+    timeout: 10000
 
 # Spend tokens: the same 500 tokens are worth different compute at each vendor
 - scrollUntilVisible:
@@ -51,10 +66,41 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "500 tokens = 2 GPU-hour"
     timeout: 10000
-# The decimal pad has no dismiss key, so tap plain text to close the keyboard.
-- tapOn: "Turn currency into compute tokens."
+# The decimal pad has no dismiss key, so tap plain text to close the keyboard. This card's
+# title stays on screen here; the subtitle may have scrolled away.
+- tapOn: "Spend tokens on compute"
 - tapOn:
     id: vendor-render-farm
 - extendedWaitUntil:
     visible: "500 tokens = 125 render-minute"
     timeout: 10000
+# The wallet holds 30 tokens, so it can't spend 500
+- scrollUntilVisible:
+    element:
+      id: redeem-submit
+- tapOn:
+    id: redeem-submit
+- extendedWaitUntil:
+    visible: "Not enough tokens in your wallet"
+    timeout: 10000
+- tapOn:
+    id: redeem-tokens
+- eraseText
+- inputText: "20"
+- extendedWaitUntil:
+    visible: "20 tokens = 5 render-minute"
+    timeout: 10000
+- tapOn: "Spend tokens on compute"
+- scrollUntilVisible:
+    element:
+      id: redeem-submit
+- tapOn:
+    id: redeem-submit
+- extendedWaitUntil:
+    visible: "Spent 20 tokens on 5 render-minute\\. Balance: 10 tokens\\."
+    timeout: 10000
+
+# History lists both, newest first
+- scrollUntilVisible:
+    element: "Bought 30 tokens with 25 INR"
+- assertVisible: "Spent 20 tokens on 5 render-minute at Render Farm"
