@@ -191,6 +191,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{account_id}/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description The account's active and paused plans, oldest first.
+         */
+        get: operations["list_plans_v1_accounts__account_id__plans_get"];
+        put?: never;
+        /**
+         * Create Plan
+         * @description Schedule a recurring purchase (SIP) or redemption (SWP).
+         *
+         *     Runs repeat from `start_at` in UTC. Monthly plans keep their day of the month, moving to the
+         *     month's last day when it is shorter (31 January, 28 February, 31 March).
+         */
+        post: operations["create_plan_v1_accounts__account_id__plans_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Plan */
+        get: operations["read_plan_v1_accounts__account_id__plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Plan
+         * @description Cancel a plan for good. Its past runs and ledger entries are kept.
+         */
+        delete: operations["cancel_plan_v1_accounts__account_id__plans__plan_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Plan
+         * @description Pause or resume a plan.
+         */
+        patch: operations["update_plan_v1_accounts__account_id__plans__plan_id__patch"];
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/plans/{plan_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description What happened at each of the plan's run times, newest first.
+         */
+        get: operations["list_runs_v1_accounts__account_id__plans__plan_id__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -217,6 +289,11 @@ export interface components {
             /** Balance */
             balance: string;
         };
+        /**
+         * Cadence
+         * @enum {string}
+         */
+        Cadence: "daily" | "weekly" | "monthly";
         /** CurrencyOut */
         CurrencyOut: {
             /** Code */
@@ -257,6 +334,11 @@ export interface components {
             /** Units */
             units: string | null;
             /**
+             * Plan Id
+             * @description The recurring plan that made this entry, if any.
+             */
+            plan_id: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -271,6 +353,121 @@ export interface components {
              * @description Pass as `before_id` to get the next (older) page. Null on the last page.
              */
             next_before_id: number | null;
+        };
+        /**
+         * PlanIn
+         * @description A SIP needs `currency` and `amount`; an SWP needs `vendor_id` and `tokens`.
+         */
+        PlanIn: {
+            kind: components["schemas"]["PlanKind"];
+            cadence: components["schemas"]["Cadence"];
+            /**
+             * Currency
+             * @example USD
+             */
+            currency?: string | null;
+            /**
+             * Amount
+             * @example 10
+             */
+            amount?: number | string | null;
+            /**
+             * Vendor Id
+             * @example gpu-cloud
+             */
+            vendor_id?: string | null;
+            /**
+             * Tokens
+             * @example 250
+             */
+            tokens?: number | string | null;
+            /**
+             * Start At
+             * @description The first run; later runs repeat from it. Defaults to now; not in the past.
+             */
+            start_at?: string | null;
+        };
+        /**
+         * PlanKind
+         * @enum {string}
+         */
+        PlanKind: "sip" | "swp";
+        /** PlanOut */
+        PlanOut: {
+            /** Id */
+            id: string;
+            /** Account Id */
+            account_id: string;
+            kind: components["schemas"]["PlanKind"];
+            cadence: components["schemas"]["Cadence"];
+            /** Currency */
+            currency: string | null;
+            /** Amount */
+            amount: string | null;
+            /** Vendor Id */
+            vendor_id: string | null;
+            /** Tokens */
+            tokens: string | null;
+            status: components["schemas"]["PlanStatus"];
+            /**
+             * Anchor At
+             * Format: date-time
+             */
+            anchor_at: string;
+            /**
+             * Next Run At
+             * @description Null when the plan is paused.
+             */
+            next_run_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PlanRunOut */
+        PlanRunOut: {
+            /** Id */
+            id: number;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            status: components["schemas"]["RunStatus"];
+            /**
+             * Reason
+             * @description Why the run was skipped.
+             */
+            reason: string | null;
+            /** Ledger Entry Id */
+            ledger_entry_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PlanRunPage */
+        PlanRunPage: {
+            /** Runs */
+            runs: components["schemas"]["PlanRunOut"][];
+            /** Next Before Id */
+            next_before_id: number | null;
+        };
+        /**
+         * PlanStatus
+         * @enum {string}
+         */
+        PlanStatus: "active" | "paused" | "cancelled";
+        /** PlanUpdate */
+        PlanUpdate: {
+            /**
+             * Status
+             * @description Pause a plan, or resume it. A resumed plan doesn't make up paused runs.
+             * @enum {string}
+             */
+            status: "active" | "paused";
         };
         /** PostedEntryOut */
         PostedEntryOut: {
@@ -292,6 +489,11 @@ export interface components {
             vendor_id: string | null;
             /** Units */
             units: string | null;
+            /**
+             * Plan Id
+             * @description The recurring plan that made this entry, if any.
+             */
+            plan_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -379,6 +581,11 @@ export interface components {
             /** Units */
             units: string;
         };
+        /**
+         * RunStatus
+         * @enum {string}
+         */
+        RunStatus: "posted" | "skipped";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -723,6 +930,205 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans_v1_accounts__account_id__plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_plan_v1_accounts__account_id__plans_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_plan_v1_accounts__account_id__plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_plan_v1_accounts__account_id__plans__plan_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_plan_v1_accounts__account_id__plans__plan_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_v1_accounts__account_id__plans__plan_id__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number | null;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanRunPage"];
+                };
             };
             /** @description Validation Error */
             422: {

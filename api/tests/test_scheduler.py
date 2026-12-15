@@ -1,0 +1,171 @@
+"""The scheduler: due runs post to the ledger exactly once, catch up after downtime, and skip
+runs that can't post instead of getting stuck."""
+
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy import select
+
+from token_ninja_api import scheduler
+from token_ninja_api.models import Plan, PlanRun
+from token_ninja_api.scheduler import MISSED, run_due_plans, run_key
+
+
+@pytest.fixture
+def account(client) -> str:
+    return client.post("/v1/accounts", json={"name": "lab"}).json()["id"]
+
+
+def make_plan(client, account, **body) -> dict:
+    res = client.post(f"/v1/accounts/{account}/plans", json=body)
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+def anchor(plan: dict) -> datetime:
+    return datetime.fromisoformat(plan["anchor_at"])
+
+
+def balance(client, account) -> str:
+    return client.get(f"/v1/accounts/{account}").json()["balance"]
+
+
+def runs(client, account, plan) -> list[dict]:
+    return client.get(f"/v1/accounts/{account}/plans/{plan['id']}/runs").json()["runs"]
+
+
+def test_a_due_sip_buys_tokens_once(client, factory, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="10")
+    now = anchor(plan) + timedelta(minutes=1)
+
+    summary = run_due_plans(factory, now)
+    assert (summary.plans, summary.posted, summary.skipped) == (1, 1, 0)
+    assert balance(client, account) == "1000.00"
+
+    # Running again at the same moment, or a little later, does nothing more.
+    assert run_due_plans(factory, now).plans == 0
+    assert run_due_plans(factory, now + timedelta(hours=23)).plans == 0
+    assert balance(client, account) == "1000.00"
+
+    entry = client.get(f"/v1/accounts/{account}/ledger").json()["entries"][0]
+    assert entry["plan_id"] == plan["id"]
+    [run] = runs(client, account, plan)
+    assert run["status"] == "posted"
+    assert run["ledger_entry_id"] == entry["id"]
+    assert run["scheduled_for"] == plan["anchor_at"]
+
+    updated = client.get(f"/v1/accounts/{account}/plans/{plan['id']}").json()
+    assert datetime.fromisoformat(updated["next_run_at"]) == anchor(plan) + timedelta(days=1)
+
+
+def test_nothing_runs_before_the_start(client, factory, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="10")
+    assert run_due_plans(factory, anchor(plan) - timedelta(seconds=1)).plans == 0
+
+
+def test_catch_up_posts_only_the_latest_missed_runs(client, factory, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    # The scheduler was down for 9 days: runs 0..9 are due.
+    summary = run_due_plans(factory, anchor(plan) + timedelta(days=9, hours=1), max_catch_up=3)
+    assert (summary.posted, summary.skipped) == (3, 7)
+    assert balance(client, account) == "300.00"
+    history = runs(client, account, plan)
+    assert [r["status"] for r in history] == ["posted"] * 3 + ["skipped"] * 7
+    assert {r["reason"] for r in history[3:]} == {MISSED}
+
+
+def test_swp_spends_and_skips_when_the_balance_is_short(client, factory, account):
+    client.post(f"/v1/accounts/{account}/purchases", json={"currency": "USD", "amount": "5"})
+    plan = make_plan(
+        client, account, kind="swp", cadence="daily", vendor_id="gpu-cloud", tokens="250"
+    )
+    start = anchor(plan)
+
+    run_due_plans(factory, start + timedelta(days=1, minutes=1))  # runs 0 and 1: 500 tokens
+    assert balance(client, account) == "0.00"
+    summary = run_due_plans(factory, start + timedelta(days=2, minutes=1))
+    assert (summary.posted, summary.skipped) == (0, 1)
+    assert runs(client, account, plan)[0]["reason"] == "Insufficient balance"
+
+    # The plan keeps going: once there are tokens again, the next run posts.
+    client.post(f"/v1/accounts/{account}/purchases", json={"currency": "USD", "amount": "5"})
+    assert run_due_plans(factory, start + timedelta(days=3, minutes=1)).posted == 1
+    assert balance(client, account) == "250.00"
+
+
+def test_paused_and_cancelled_plans_do_not_run(client, factory, account):
+    a = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    b = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    client.patch(f"/v1/accounts/{account}/plans/{a['id']}", json={"status": "paused"})
+    client.delete(f"/v1/accounts/{account}/plans/{b['id']}")
+    assert run_due_plans(factory, anchor(a) + timedelta(days=5)).plans == 0
+    assert balance(client, account) == "0.00"
+
+
+def test_a_crash_mid_run_rolls_back_so_the_rerun_is_clean(client, factory, account, monkeypatch):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    now = anchor(plan) + timedelta(days=1, minutes=1)
+
+    real = scheduler._post_run
+    calls = 0
+
+    def crash_on_second_run(session, plan_row, when):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("power cut")
+        return real(session, plan_row, when)
+
+    monkeypatch.setattr(scheduler, "_post_run", crash_on_second_run)
+    with pytest.raises(RuntimeError):
+        run_due_plans(factory, now)
+    assert balance(client, account) == "0.00"  # the first run's entry was rolled back too
+
+    monkeypatch.setattr(scheduler, "_post_run", real)
+    assert run_due_plans(factory, now).posted == 2
+    assert balance(client, account) == "200.00"
+
+
+def test_a_run_already_in_the_ledger_is_not_posted_twice(client, factory, account):
+    """If a run's entry exists (say, posted by an older scheduler), the key makes it a replay."""
+    plan = make_plan(client, account, kind="sip", cadence="weekly", currency="USD", amount="1")
+    key = run_key(plan["id"], anchor(plan))
+    client.post(
+        f"/v1/accounts/{account}/purchases",
+        json={"currency": "USD", "amount": "1"},
+        headers={"Idempotency-Key": key},
+    )
+    assert run_due_plans(factory, anchor(plan)).posted == 1
+    assert balance(client, account) == "100.00"
+
+
+def test_a_vendor_removed_after_the_plan_was_made_skips_the_run(client, factory, account):
+    client.post(f"/v1/accounts/{account}/purchases", json={"currency": "USD", "amount": "10"})
+    plan = make_plan(
+        client, account, kind="swp", cadence="weekly", vendor_id="llm-api", tokens="300"
+    )
+    with factory() as session:
+        from token_ninja_api.models import Vendor
+
+        vendor = session.get(Vendor, "llm-api")
+        assert vendor is not None
+        vendor.active = False
+        session.commit()
+    run_due_plans(factory, anchor(plan))
+    assert runs(client, account, plan)[0]["reason"] == "Unknown vendor: llm-api"
+
+
+def test_run_records_are_unique_per_run_time(factory, client, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    run_due_plans(factory, anchor(plan) + timedelta(days=2))
+    with factory() as session:
+        times = list(session.scalars(select(PlanRun.scheduled_for)))
+        assert len(times) == len(set(times)) == 3
+        assert session.get(Plan, plan["id"]) is not None
+
+
+def test_cli_runs_one_pass(client, factory, account, monkeypatch):
+    make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    monkeypatch.setattr(scheduler, "get_session_factory", lambda: factory)
+    scheduler.main(["--once"])
+    assert balance(client, account) == "100.00"

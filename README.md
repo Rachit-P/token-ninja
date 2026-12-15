@@ -42,16 +42,28 @@ $ curl -s localhost:8000/v1/quotes/redemption -H 'content-type: application/json
 {"vendor_id":"gpu-cloud","tokens":"500","tokens_per_unit":"250.00000000","unit":"GPU-hour","units":"2.0000"}
 ```
 
+Recurring plans are posted by a separate worker. Run it next to the API to see SIP and SWP runs
+land in the wallet:
+
+```bash
+cd api && TOKEN_NINJA_DATABASE_URL="sqlite:///$PWD/e2e.db" uv run token-ninja-scheduler
+```
+
 Stop the API with `pkill -f "uvicorn token_ninja_api"`. For Postgres and the iOS app, see
 [`api/`](api/README.md) and [`app/`](app/README.md).
 
 ## Planned features
 
 - **Currency to token conversion:** Convert fiat currency into tokens at live rates, with clear fees and conversion history.
-- **Token SIP (Systematic Investment Plan):** Schedule recurring purchases (daily, weekly or monthly) so you build a token balance steadily instead of buying all at once.
-- **Token SWP (Systematic Withdrawal Plan):** Schedule recurring withdrawals or conversions out of tokens, for example to fund regular compute usage or convert back to currency.
+- **Token SIP (Systematic Investment Plan), available now:** Schedule recurring purchases (daily, weekly or monthly) so you build a token balance steadily instead of buying all at once.
+- **Token SWP (Systematic Withdrawal Plan), available now:** Schedule recurring spending of tokens at a vendor, for example to fund regular compute usage. Converting back to currency is planned.
 - **Compute rental:** Spend tokens to rent compute for specific tasks.
 - **Dashboard:** See your balance, upcoming SIP and SWP runs, and spending over time.
+
+<p align="center">
+  <img src="docs/screenshot-plans.png" alt="The Recurring plans card: a weekly plan buying 10 USD of tokens and a daily plan spending 250 tokens at GPU Cloud, each with its next run time and Pause and Cancel buttons, above a form for a new plan" width="320">
+  <img src="docs/screenshot-plans-dark.png" alt="The same card in dark mode" width="320">
+</p>
 
 ## How redemption works
 
@@ -73,7 +85,8 @@ flowchart LR
   end
   subgraph api["api/ (FastAPI)"]
     Routes["/v1 routes"] --> Conv["conversion.py<br/>pure Decimal math, rounds down"]
-    Routes --> DB[("Postgres<br/>currencies, vendors,<br/>accounts, ledger")]
+    Routes --> DB[("Postgres<br/>currencies, vendors,<br/>accounts, ledger, plans")]
+    Sched["token-ninja-scheduler<br/>exactly-once SIP / SWP runs"] --> DB
   end
   Client -- "HTTP / JSON" --> Routes
   Rates["config/rates.yaml"] -- "token-ninja-seed" --> DB
@@ -97,8 +110,8 @@ Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firef
 - [x] Accounts and an append-only token ledger with balances (API; no sign-in yet)
 - [x] Light and dark themes, following the device or picked in the app
 - [x] Wallet in the app: balance, buy and spend from it, and transaction history
+- [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [ ] Sign-in, so accounts are protected
-- [ ] Token SIP and SWP: scheduled purchases and withdrawals
 - [ ] Android and web E2E workflows
 - [ ] Dashboard
 

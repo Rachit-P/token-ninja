@@ -51,11 +51,14 @@ export function Button({
   onPress,
   testID,
   disabled,
+  secondary,
 }: {
   label: string;
   onPress: () => void;
   testID: string;
   disabled?: boolean;
+  /** A quieter, outlined button for actions next to a main one. */
+  secondary?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   return (
@@ -65,9 +68,13 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.button, disabled && styles.buttonDisabled]}
+      style={[
+        styles.button,
+        secondary && styles.buttonSecondary,
+        disabled && styles.buttonDisabled,
+      ]}
     >
-      <Text style={styles.buttonText}>{label}</Text>
+      <Text style={[styles.buttonText, secondary && styles.buttonTextSecondary]}>{label}</Text>
     </Pressable>
   );
 }
@@ -170,8 +177,16 @@ export const makeStyles = (c: Colors) =>
       borderRadius: 999,
       backgroundColor: c.accent,
     },
+    buttonSecondary: {
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+    },
     buttonDisabled: { opacity: 0.4 },
     buttonText: { color: c.onAccent, fontWeight: '600' },
+    buttonTextSecondary: { color: c.text, fontWeight: '500' },
     mutedText: { color: c.mutedText },
     success: { color: c.success },
     result: { fontSize: 16, fontWeight: '500', color: c.text },

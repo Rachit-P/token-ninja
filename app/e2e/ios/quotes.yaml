@@ -100,6 +100,48 @@ appId: com.rachitp.tokenninja
     visible: "Spent 20 tokens on 5 render-minute\\. Balance: 10 tokens\\."
     timeout: 10000
 
+# Recurring plans: create a weekly SIP, pause it, resume it, cancel it
+- scrollUntilVisible:
+    element:
+      id: plans-empty
+- scrollUntilVisible:
+    element:
+      id: plan-currency-USD
+- tapOn:
+    id: plan-currency-USD
+- tapOn:
+    id: plan-amount
+- inputText: "10"
+- extendedWaitUntil:
+    visible: "About 1000 tokens every week"
+    timeout: 10000
+# Close the decimal pad by tapping plain text.
+- tapOn: "New plan"
+- scrollUntilVisible:
+    element:
+      id: plan-create
+- tapOn:
+    id: plan-create
+- extendedWaitUntil:
+    visible: "Plan created\\. Its first run is now\\."
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Buy 10 USD of tokens every week"
+    direction: UP
+- tapOn: "Pause"
+- extendedWaitUntil:
+    visible: "Paused"
+    timeout: 10000
+- tapOn: "Resume"
+- extendedWaitUntil:
+    visible: "Next run .*"
+    timeout: 10000
+- tapOn: "Cancel plan"
+- extendedWaitUntil:
+    visible:
+      id: plans-empty
+    timeout: 10000
+
 # History lists both, newest first
 - scrollUntilVisible:
     element: "Bought 30 tokens with 25 INR"

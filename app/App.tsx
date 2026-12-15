@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AbortedError, api, ApiError, Currency, Vendor } from './src/api/client';
 import { BuyTokens } from './src/BuyTokens';
+import { PlansCard } from './src/Plans';
 import { RedeemTokens } from './src/RedeemTokens';
 import { Colors, ThemePreference, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
 import { Chips } from './src/components/ui';
@@ -95,6 +96,7 @@ function Home() {
             <WalletCard />
             <BuyTokens currencies={catalog.currencies} />
             <RedeemTokens vendors={catalog.vendors} />
+            <PlansCard currencies={catalog.currencies} vendors={catalog.vendors} />
             <HistoryCard vendors={catalog.vendors} />
           </>
         )}

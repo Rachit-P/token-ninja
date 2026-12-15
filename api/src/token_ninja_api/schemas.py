@@ -1,10 +1,11 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
-from token_ninja_api.models import EntryKind
+from token_ninja_api.models import EntryKind, PlanKind, PlanStatus, RunStatus
+from token_ninja_api.schedule import Cadence
 
 # Decimals go over the wire as plain fixed-point strings ("100.00", never "1E+2"), so clients
 # can show them as-is and never have to parse scientific notation.
@@ -89,6 +90,7 @@ class LedgerEntryOut(BaseModel):
     amount: FixedDecimal | None
     vendor_id: str | None
     units: FixedDecimal | None
+    plan_id: str | None = Field(description="The recurring plan that made this entry, if any.")
     created_at: datetime
 
 
@@ -101,3 +103,67 @@ class LedgerPage(BaseModel):
     next_before_id: int | None = Field(
         description="Pass as `before_id` to get the next (older) page. Null on the last page."
     )
+
+
+class PlanIn(BaseModel):
+    """A SIP needs `currency` and `amount`; an SWP needs `vendor_id` and `tokens`."""
+
+    kind: PlanKind
+    cadence: Cadence
+    currency: str | None = Field(default=None, min_length=3, max_length=3, examples=["USD"])
+    amount: PositiveAmount | None = Field(default=None, examples=["10"])
+    vendor_id: str | None = Field(default=None, max_length=64, examples=["gpu-cloud"])
+    tokens: PositiveAmount | None = Field(default=None, examples=["250"])
+    start_at: AwareDatetime | None = Field(
+        default=None,
+        description="The first run; later runs repeat from it. Defaults to now; not in the past.",
+    )
+
+    @model_validator(mode="after")
+    def fields_match_kind(self) -> Self:
+        if self.kind == PlanKind.SIP:
+            if self.currency is None or self.amount is None:
+                raise ValueError("a SIP needs currency and amount")
+            if self.vendor_id is not None or self.tokens is not None:
+                raise ValueError("a SIP takes currency and amount, not vendor_id or tokens")
+        else:
+            if self.vendor_id is None or self.tokens is None:
+                raise ValueError("an SWP needs vendor_id and tokens")
+            if self.currency is not None or self.amount is not None:
+                raise ValueError("an SWP takes vendor_id and tokens, not currency or amount")
+        return self
+
+
+class PlanUpdate(BaseModel):
+    status: Literal[PlanStatus.ACTIVE, PlanStatus.PAUSED] = Field(
+        description="Pause a plan, or resume it. A resumed plan doesn't make up paused runs."
+    )
+
+
+class PlanOut(BaseModel):
+    id: str
+    account_id: str
+    kind: PlanKind
+    cadence: Cadence
+    currency: str | None
+    amount: FixedDecimal | None
+    vendor_id: str | None
+    tokens: FixedDecimal | None
+    status: PlanStatus
+    anchor_at: datetime
+    next_run_at: datetime | None = Field(description="Null when the plan is paused.")
+    created_at: datetime
+
+
+class PlanRunOut(BaseModel):
+    id: int
+    scheduled_for: datetime
+    status: RunStatus
+    reason: str | None = Field(description="Why the run was skipped.")
+    ledger_entry_id: int | None
+    created_at: datetime
+
+
+class PlanRunPage(BaseModel):
+    runs: list[PlanRunOut]
+    next_before_id: int | None

@@ -59,12 +59,12 @@ export function describeEntry(entry: LedgerEntry, vendors: Map<string, Vendor>):
   const tokens = trimDecimal(entry.tokens.replace(/^-/, ''));
   if (entry.kind === 'purchase') {
     const paid = entry.amount ? ` with ${trimDecimal(entry.amount)} ${entry.currency}` : '';
-    return `Bought ${tokens} tokens${paid}`;
+    return `Bought ${tokens} tokens${paid}${entry.plan_id ? ' (SIP)' : ''}`;
   }
   const vendor = entry.vendor_id ? vendors.get(entry.vendor_id) : undefined;
   const units = entry.units ? ` on ${trimDecimal(entry.units)} ${vendor?.unit ?? 'units'}` : '';
   const where = vendor ? ` at ${vendor.name}` : entry.vendor_id ? ` at ${entry.vendor_id}` : '';
-  return `Spent ${tokens} tokens${units}${where}`;
+  return `Spent ${tokens} tokens${units}${where}${entry.plan_id ? ' (SWP)' : ''}`;
 }
 
 function formatWhen(iso: string): string {

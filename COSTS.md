@@ -24,6 +24,7 @@ Prices and allowances change, so check the linked pages before relying on a numb
 | [EAS Build / Submit / Update](https://expo.dev/pricing) | Cloud builds and store submissions | Free tier with a limited number of builds per month, lower priority queue. Local builds with Xcode are free. | Needing more builds, faster queues or more update users. |
 | Postgres hosting (for example Neon, Supabase, RDS) | Running the API for real users | Most providers have a free tier with small storage and compute limits | Data or traffic outgrows the free tier, or we need backups and uptime guarantees. |
 | API hosting (for example Fly.io, Render, Railway) | Running the backend publicly | Some offer small free or trial allowances | Always-on instances, more memory, or more regions. |
+| Scheduler worker (`token-ninja-scheduler`) | Posting SIP and SWP runs for real users | Run it as a cron job (`--once`) or a second small process on the same host as the API | A host that charges per always-on process; it uses little memory or CPU. |
 | Google Play Console | Android release (later) | Emulator testing is free | One-time registration fee to publish. |
 | Domain name | Website (later) | GitHub Pages subdomain is free | Buying a custom domain (yearly). |
 

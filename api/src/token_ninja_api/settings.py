@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://tokenninja:tokenninja@localhost:5432/tokenninja"
     cors_origins: str = "http://localhost:8081"
     seed_file: Path = API_ROOT / "config" / "rates.yaml"
+    # How often token-ninja-scheduler looks for due plans.
+    scheduler_interval_seconds: float = 60
+    # After downtime, how many of a plan's missed runs are still posted (the most recent ones).
+    scheduler_max_catch_up: int = 3
 
     @property
     def cors_origin_list(self) -> list[str]:

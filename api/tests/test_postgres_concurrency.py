@@ -74,3 +74,34 @@ def test_parallel_retries_with_one_idempotency_key_apply_once(pg_client: TestCli
 
     assert codes == Counter({201: 1, 200: 9})
     assert pg_client.get(f"/v1/accounts/{account}").json()["balance"] == "100.00"
+
+
+def test_parallel_schedulers_post_each_run_exactly_once(pg_client: TestClient) -> None:
+    """Four schedulers start at once over the same due plans. With SKIP LOCKED they split the
+    plans; every run must be posted once, never twice and never dropped."""
+    from datetime import datetime, timedelta
+
+    from token_ninja_api.scheduler import run_due_plans
+
+    assert POSTGRES_URL is not None
+    account = pg_client.post("/v1/accounts", json={"name": "sched"}).json()["id"]
+    plans = [
+        pg_client.post(
+            f"/v1/accounts/{account}/plans",
+            json={"kind": "sip", "cadence": "daily", "currency": "USD", "amount": "1"},
+        ).json()
+        for _ in range(20)
+    ]
+    # Two runs of each plan are due: its first, and the next day's.
+    now = max(datetime.fromisoformat(p["anchor_at"]) for p in plans) + timedelta(days=1)
+
+    engine = create_engine(POSTGRES_URL, pool_size=10)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        summaries = list(pool.map(lambda _: run_due_plans(factory, now), range(4)))
+    engine.dispose()
+
+    assert sum(s.posted for s in summaries) == 40
+    assert sum(s.plans for s in summaries) == 20
+    balance = pg_client.get(f"/v1/accounts/{account}").json()["balance"]
+    assert balance == "4000.00"

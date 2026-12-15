@@ -1,0 +1,127 @@
+"""The plan endpoints: create, list, pause, resume and cancel SIP and SWP plans."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+
+@pytest.fixture
+def account(client) -> str:
+    return client.post("/v1/accounts", json={"name": "lab"}).json()["id"]
+
+
+def sip(**overrides):
+    return {"kind": "sip", "cadence": "weekly", "currency": "usd", "amount": "10", **overrides}
+
+
+def swp(**overrides):
+    return {
+        "kind": "swp",
+        "cadence": "daily",
+        "vendor_id": "gpu-cloud",
+        "tokens": "250",
+        **overrides,
+    }
+
+
+def test_create_and_list_a_sip(client, account):
+    res = client.post(f"/v1/accounts/{account}/plans", json=sip())
+    assert res.status_code == 201
+    plan = res.json()
+    assert plan["kind"] == "sip"
+    assert plan["currency"] == "USD"
+    assert plan["amount"] == "10.00000000"
+    assert plan["status"] == "active"
+    assert plan["next_run_at"] == plan["anchor_at"]
+
+    listed = client.get(f"/v1/accounts/{account}/plans").json()
+    assert [p["id"] for p in listed] == [plan["id"]]
+    assert client.get(f"/v1/accounts/{account}/plans/{plan['id']}").json() == plan
+
+
+def test_start_at_sets_the_first_run_in_utc(client, account):
+    start = (datetime.now(UTC) + timedelta(days=2)).replace(microsecond=0)
+    local = start.astimezone().isoformat()  # any offset is accepted
+    plan = client.post(f"/v1/accounts/{account}/plans", json=swp(start_at=local)).json()
+    assert datetime.fromisoformat(plan["anchor_at"]) == start
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (sip(currency=None), "a SIP needs currency and amount"),
+        (sip(vendor_id="gpu-cloud"), "a SIP takes currency and amount"),
+        (swp(tokens=None), "an SWP needs vendor_id and tokens"),
+        (swp(amount="5"), "an SWP takes vendor_id and tokens"),
+    ],
+)
+def test_fields_must_match_the_kind(client, account, body, message):
+    res = client.post(f"/v1/accounts/{account}/plans", json=body)
+    assert res.status_code == 422
+    assert message in res.json()["detail"][0]["msg"]
+
+
+@pytest.mark.parametrize(
+    "body, status, detail",
+    [
+        (sip(currency="XYZ"), 404, "Unknown currency: XYZ"),
+        (swp(vendor_id="nope"), 404, "Unknown vendor: nope"),
+        (sip(currency="INR", amount="0.001"), 422, "Amount is too small to buy any tokens"),
+        (swp(tokens="0.01"), 422, "Too few tokens to buy any compute"),
+        (swp(tokens="1.001"), 422, "tokens can have at most 2 decimal places"),
+        (sip(start_at="2020-01-01T00:00:00Z"), 422, "start_at can't be in the past"),
+        (sip(cadence="hourly"), 422, None),
+        (sip(start_at="2030-01-01T00:00:00"), 422, None),  # no timezone
+    ],
+)
+def test_rejects_plans_that_could_never_run(client, account, body, status, detail):
+    res = client.post(f"/v1/accounts/{account}/plans", json=body)
+    assert res.status_code == status
+    if detail:
+        assert res.json()["detail"] == detail
+
+
+def test_unknown_account_or_plan_is_404(client, account):
+    assert client.post("/v1/accounts/nope/plans", json=sip()).status_code == 404
+    assert client.get("/v1/accounts/nope/plans").status_code == 404
+    assert client.get(f"/v1/accounts/{account}/plans/nope").status_code == 404
+    # Another account's plan is invisible, not forbidden.
+    other = client.post("/v1/accounts", json={"name": "other"}).json()["id"]
+    plan = client.post(f"/v1/accounts/{other}/plans", json=sip()).json()
+    assert client.get(f"/v1/accounts/{account}/plans/{plan['id']}").status_code == 404
+
+
+def test_pause_and_resume(client, account):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=swp()).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+
+    paused = client.patch(url, json={"status": "paused"}).json()
+    assert paused["status"] == "paused"
+    assert paused["next_run_at"] is None
+
+    resumed = client.patch(url, json={"status": "active"}).json()
+    assert resumed["status"] == "active"
+    assert datetime.fromisoformat(resumed["next_run_at"]) >= datetime.fromisoformat(
+        plan["next_run_at"]
+    )
+    assert client.patch(url, json={"status": "cancelled"}).status_code == 422
+
+
+def test_cancel_hides_the_plan(client, account):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip()).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    assert client.delete(url).status_code == 204
+    assert client.get(url).status_code == 404
+    assert client.get(f"/v1/accounts/{account}/plans").json() == []
+    assert client.delete(url).status_code == 404
+
+
+def test_an_account_has_at_most_20_open_plans(client, account):
+    for _ in range(20):
+        assert client.post(f"/v1/accounts/{account}/plans", json=sip()).status_code == 201
+    res = client.post(f"/v1/accounts/{account}/plans", json=sip())
+    assert res.status_code == 409
+    # Cancelling one frees a slot.
+    first = client.get(f"/v1/accounts/{account}/plans").json()[0]["id"]
+    client.delete(f"/v1/accounts/{account}/plans/{first}")
+    assert client.post(f"/v1/accounts/{account}/plans", json=sip()).status_code == 201
