@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -14,6 +14,7 @@ import {
 } from './api/client';
 import { AmountInput, Button, Card, Chips } from './components/ui';
 import { isPositiveAmount, sanitizeAmount, trimDecimal } from './format';
+import { addPlan, nextRefreshDelay, replacePlan } from './planState';
 import { Colors, useTheme, useThemedStyles } from './theme';
 import { useWallet } from './walletContext';
 
@@ -66,13 +67,15 @@ type PlansState =
  * makes each run; this card creates, pauses, resumes and cancels plans.
  */
 export function PlansCard({ currencies, vendors }: { currencies: Currency[]; vendors: Vendor[] }) {
-  const { state: wallet } = useWallet();
+  const { state: wallet, refresh: refreshWallet } = useWallet();
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
   const accountId = wallet.status === 'ready' ? wallet.account.id : undefined;
   const [state, setState] = useState<PlansState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [busyId, setBusyId] = useState<string>();
+  // One entry per plan with a request in flight. A single id would re-enable plan A's buttons
+  // when plan B's request finished first, letting A be paused or cancelled twice.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [actionError, setActionError] = useState<string>();
   const byId = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
 
@@ -90,24 +93,65 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
     return () => controller.abort();
   }, [accountId, attempt]);
 
+  // When a plan's next run is due, fetch the plans and the wallet again so the run shows up
+  // without a reload. The timer is set again whenever the plans change.
+  const plans = state.status === 'ready' ? state.plans : undefined;
+  // Bumped by every local change. A background list that was requested before a pause, resume,
+  // cancel or create answered would otherwise put the old plan back on screen.
+  const edits = useRef(0);
+  useEffect(() => {
+    if (!accountId || !plans) return;
+    const delay = nextRefreshDelay(plans, Date.now());
+    if (delay === undefined) return;
+    const controller = new AbortController();
+    // A new array with the same plans sets this timer again.
+    const rearm = () =>
+      setState((s) => (s.status === 'ready' ? { ...s, plans: [...s.plans] } : s));
+    const timer = setTimeout(() => {
+      const startedAt = edits.current;
+      api
+        .listPlans(accountId, controller.signal)
+        .then((fresh) => {
+          if (edits.current === startedAt) setState({ status: 'ready', plans: fresh });
+          else rearm();
+        })
+        .catch((e) => {
+          if (e instanceof AbortedError || controller.signal.aborted) return;
+          rearm(); // keep the list as it is and try again later
+        });
+      refreshWallet();
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accountId, plans, refreshWallet]);
+
   const replace = useCallback((planId: string, next: Plan | undefined) => {
-    setState((s) => {
-      if (s.status !== 'ready') return s;
-      const plans = next
-        ? s.plans.map((p) => (p.id === planId ? next : p))
-        : s.plans.filter((p) => p.id !== planId);
-      return { ...s, plans };
-    });
+    edits.current += 1;
+    setState((s) => (s.status === 'ready' ? { ...s, plans: replacePlan(s.plans, planId, next) } : s));
   }, []);
 
   const act = useCallback(
     (planId: string, send: () => Promise<Plan | void>) => {
-      setBusyId(planId);
+      edits.current += 1;
+      setBusyIds((ids) => new Set(ids).add(planId));
       setActionError(undefined);
       send()
         .then((next) => replace(planId, next || undefined))
-        .catch((e) => setActionError(message(e)))
-        .finally(() => setBusyId(undefined));
+        .catch((e) => {
+          // The plan was cancelled elsewhere (another device, or a tap whose answer was lost):
+          // it no longer exists, so stop showing buttons that can only fail.
+          if (e instanceof ApiError && e.status === 404) return replace(planId, undefined);
+          setActionError(message(e));
+        })
+        .finally(() =>
+          setBusyIds((ids) => {
+            const rest = new Set(ids);
+            rest.delete(planId);
+            return rest;
+          }),
+        );
     },
     [replace],
   );
@@ -136,7 +180,7 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
       {state.status === 'ready' &&
         state.plans.map((plan) => {
           const paused = plan.status === 'paused';
-          const busy = busyId === plan.id;
+          const busy = busyIds.has(plan.id);
           return (
             <View key={plan.id} testID={`plan-${plan.id}`} style={styles.plan}>
               <Text style={styles.text}>{describePlan(plan, byId)}</Text>
@@ -172,9 +216,11 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
           accountId={accountId}
           currencies={currencies}
           vendors={vendors}
-          onCreated={(plan) =>
-            setState((s) => (s.status === 'ready' ? { ...s, plans: [...s.plans, plan] } : s))
-          }
+          onCreated={(plan) => {
+            edits.current += 1;
+            setState((s) => (s.status === 'ready' ? { ...s, plans: addPlan(s.plans, plan) } : s));
+            // The first run is due now; the refresh timer picks it up once the scheduler posts it.
+          }}
         />
       )}
     </Card>

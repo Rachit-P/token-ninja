@@ -78,6 +78,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - name: Unit tests
+        run: npm test
 
   # The app's API types are generated from the backend. Fail if someone changed the API
   # without regenerating them, so the two can never silently drift apart.

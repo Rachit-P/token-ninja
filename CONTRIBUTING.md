@@ -26,6 +26,7 @@ uv run pytest --cov
 
 cd ../app
 npm run typecheck
+npm test            # unit tests for the wallet and plan state (node --test)
 ```
 
 End-to-end tests need the API running (`./scripts/start-api-for-e2e.sh`). See

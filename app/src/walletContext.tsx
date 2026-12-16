@@ -10,15 +10,14 @@ import {
   useState,
 } from 'react';
 
+import { AbortedError, api, ApiError, newIdempotencyKey, PostedEntry } from './api/client';
 import {
-  AbortedError,
-  Account,
-  api,
-  ApiError,
-  LedgerEntry,
-  newIdempotencyKey,
-  PostedEntry,
-} from './api/client';
+  appendedPage,
+  applyPosted,
+  loadedWallet,
+  ReadyWallet,
+  refreshedWallet,
+} from './walletState';
 
 /** Where the wallet's account id is kept between launches. */
 export const ACCOUNT_STORAGE_KEY = 'token-ninja.account';
@@ -29,14 +28,7 @@ export type WalletState =
   | { status: 'loading' }
   | { status: 'none' }
   | { status: 'error'; error: string }
-  | {
-      status: 'ready';
-      account: Account;
-      /** Newest first. */
-      entries: LedgerEntry[];
-      /** Pass to the ledger to load older entries; undefined when there are none. */
-      nextBeforeId: number | undefined;
-    };
+  | ReadyWallet;
 
 type WalletContextValue = {
   state: WalletState;
@@ -44,6 +36,8 @@ type WalletContextValue = {
   createError: string | undefined;
   create: () => void;
   reload: () => void;
+  /** Fetches the balance and newest history again without a loading state, e.g. after a plan ran. */
+  refresh: () => void;
   loadingMore: boolean;
   loadMoreError: string | undefined;
   loadMore: () => void;
@@ -84,12 +78,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           api.getAccount(accountId, controller.signal),
           api.getLedger(accountId, undefined, controller.signal),
         ]);
-        setState({
-          status: 'ready',
-          account,
-          entries: page.entries,
-          nextBeforeId: page.next_before_id ?? undefined,
-        });
+        setState(loadedWallet(account, page));
       } catch (e) {
         if (e instanceof AbortedError || controller.signal.aborted) return;
         if (e instanceof ApiError && e.status === 404) {
@@ -112,7 +101,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       .createAccount(DEFAULT_NAME)
       .then(async (account) => {
         await AsyncStorage.setItem(ACCOUNT_STORAGE_KEY, account.id).catch(() => {});
-        setState({ status: 'ready', account, entries: [], nextBeforeId: undefined });
+        setState(loadedWallet(account, { entries: [], next_before_id: null }));
       })
       .catch((e) => setCreateError(message(e)))
       .finally(() => setCreating(false));
@@ -122,34 +111,48 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const current = stateRef.current;
     if (current.status !== 'ready' || current.nextBeforeId === undefined) return;
     const accountId = current.account.id;
+    const cursor = current.nextBeforeId;
     setLoadingMore(true);
     setLoadMoreError(undefined);
     api
-      .getLedger(accountId, current.nextBeforeId)
+      .getLedger(accountId, cursor)
       .then((page) =>
         setState((s) => {
-          if (s.status !== 'ready' || s.account.id !== accountId) return s;
-          const known = new Set(s.entries.map((e) => e.id));
-          return {
-            ...s,
-            entries: [...s.entries, ...page.entries.filter((e) => !known.has(e.id))],
-            nextBeforeId: page.next_before_id ?? undefined,
-          };
+          // A reload or refresh that answered first may have moved the list: appending a page
+          // fetched for the old cursor could then leave a gap or repeat entries.
+          if (s.status !== 'ready' || s.account.id !== accountId || s.nextBeforeId !== cursor)
+            return s;
+          return appendedPage(s, page);
         }),
       )
       .catch((e) => setLoadMoreError(message(e)))
       .finally(() => setLoadingMore(false));
   }, []);
 
+  const refreshing = useRef(false);
+  const refresh = useCallback(() => {
+    const current = stateRef.current;
+    if (current.status !== 'ready' || refreshing.current) return;
+    const accountId = current.account.id;
+    refreshing.current = true;
+    Promise.all([api.getAccount(accountId), api.getLedger(accountId)])
+      .then(([account, page]) =>
+        setState((s) =>
+          s.status === 'ready' && s.account.id === accountId ? refreshedWallet(s, account, page) : s,
+        ),
+      )
+      // A failed background refresh keeps what is shown; the next one or a reload tries again.
+      .catch(() => {})
+      .finally(() => {
+        refreshing.current = false;
+      });
+  }, []);
+
   /** Shows a new entry and the balance after it, without refetching the whole history. */
-  const applyPosted = useCallback((posted: PostedEntry) => {
-    setState((s) => {
-      if (s.status !== 'ready') return s;
-      const { balance, ...entry } = posted;
-      // A replayed request returns an entry we may already show.
-      const entries = s.entries.some((e) => e.id === entry.id) ? s.entries : [entry, ...s.entries];
-      return { ...s, account: { ...s.account, balance }, entries };
-    });
+  const showPosted = useCallback((posted: PostedEntry, accountId: string) => {
+    setState((s) =>
+      s.status === 'ready' && s.account.id === accountId ? applyPosted(s, posted) : s,
+    );
   }, []);
 
   const post = useCallback(
@@ -157,10 +160,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const current = stateRef.current;
       if (current.status !== 'ready') throw new ApiError('Create a wallet first');
       const posted = await send(current.account.id, newIdempotencyKey());
-      applyPosted(posted);
+      showPosted(posted, current.account.id);
       return posted;
     },
-    [applyPosted],
+    [showPosted],
   );
 
   const buy = useCallback(
@@ -189,6 +192,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       createError,
       create,
       reload,
+      refresh,
       loadingMore,
       loadMoreError,
       loadMore,
@@ -201,6 +205,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       createError,
       create,
       reload,
+      refresh,
       loadingMore,
       loadMoreError,
       loadMore,

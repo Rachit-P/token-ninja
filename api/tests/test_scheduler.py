@@ -117,9 +117,10 @@ def test_a_crash_mid_run_rolls_back_so_the_rerun_is_clean(client, factory, accou
         return real(session, plan_row, when)
 
     monkeypatch.setattr(scheduler, "_post_run", crash_on_second_run)
-    with pytest.raises(RuntimeError):
-        run_due_plans(factory, now)
+    summary = run_due_plans(factory, now)
+    assert (summary.plans, summary.failed) == (0, 1)
     assert balance(client, account) == "0.00"  # the first run's entry was rolled back too
+    assert runs(client, account, plan) == []
 
     monkeypatch.setattr(scheduler, "_post_run", real)
     assert run_due_plans(factory, now).posted == 2
@@ -169,3 +170,97 @@ def test_cli_runs_one_pass(client, factory, account, monkeypatch):
     monkeypatch.setattr(scheduler, "get_session_factory", lambda: factory)
     scheduler.main(["--once"])
     assert balance(client, account) == "100.00"
+
+
+def test_one_broken_plan_does_not_stop_the_others(client, factory, account, monkeypatch):
+    """The most overdue plan is handled first; if it crashed the pass, nothing would ever run."""
+    broken = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    healthy = make_plan(client, account, kind="sip", cadence="daily", currency="EUR", amount="1")
+    real = scheduler._post_run
+
+    def crash_for_broken(session, plan_row, when):
+        if plan_row.id == broken["id"]:
+            raise RuntimeError("bad row")
+        return real(session, plan_row, when)
+
+    monkeypatch.setattr(scheduler, "_post_run", crash_for_broken)
+    now = anchor(healthy) + timedelta(minutes=1)
+    summary = run_due_plans(factory, now)
+    assert (summary.plans, summary.posted, summary.failed) == (1, 1, 1)
+    assert len(runs(client, account, healthy)) == 1
+    assert runs(client, account, broken) == []
+
+    # The broken plan is still due, so it is retried once whatever broke it is fixed.
+    monkeypatch.setattr(scheduler, "_post_run", real)
+    assert run_due_plans(factory, now).posted == 1
+    assert len(runs(client, account, broken)) == 1
+
+
+def test_a_run_time_that_is_already_recorded_does_not_wedge_the_plan(client, factory, account):
+    """Before, the duplicate insert failed the transaction, next_run_at never moved, and every
+    later pass hit the same error. This can happen when a plan is resumed by an API server whose
+    clock is behind the scheduler's, so next_run_at goes back to a run that was already made."""
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    start = anchor(plan)
+    assert run_due_plans(factory, start + timedelta(minutes=1)).posted == 1
+    with factory() as session:
+        row = session.get(Plan, plan["id"])
+        assert row is not None
+        row.next_run_at = start  # points back at the run that was already posted
+        session.commit()
+
+    summary = run_due_plans(factory, start + timedelta(days=1, minutes=1))
+    assert (summary.plans, summary.posted) == (1, 1)
+    assert balance(client, account) == "200.00"
+    history = runs(client, account, plan)
+    assert [datetime.fromisoformat(r["scheduled_for"]) for r in history] == [
+        start + timedelta(days=1),
+        start,
+    ]
+    updated = client.get(f"/v1/accounts/{account}/plans/{plan['id']}").json()
+    assert datetime.fromisoformat(updated["next_run_at"]) == start + timedelta(days=2)
+
+
+def test_the_scheduler_loop_survives_a_failed_pass(monkeypatch, factory):
+    """A pass that raises (say, the database is restarting) is logged; the loop goes on."""
+    passes = 0
+
+    def flaky_pass(_factory):
+        nonlocal passes
+        passes += 1
+        if passes == 1:
+            raise scheduler.OperationalError("SELECT 1", {}, Exception("connection refused"))
+        return scheduler.PassSummary()
+
+    class Stop(Exception):
+        pass
+
+    def sleep(_seconds):
+        if passes >= 2:
+            raise Stop
+
+    monkeypatch.setattr(scheduler, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(scheduler, "run_due_plans", flaky_pass)
+    monkeypatch.setattr(scheduler.time, "sleep", sleep)
+    with pytest.raises(Stop):
+        scheduler.main(["--interval", "0.01"])
+    assert passes == 2
+
+
+def test_once_mode_exits_non_zero_when_a_plan_failed(monkeypatch, factory):
+    monkeypatch.setattr(scheduler, "get_session_factory", lambda: factory)
+    monkeypatch.setattr(scheduler, "run_due_plans", lambda _f: scheduler.PassSummary(failed=1))
+    with pytest.raises(SystemExit) as exc:
+        scheduler.main(["--once"])
+    assert exc.value.code == 1
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_max_catch_up_must_be_at_least_one(monkeypatch, value):
+    from pydantic import ValidationError
+
+    from token_ninja_api.settings import Settings
+
+    monkeypatch.setenv("TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP", value)
+    with pytest.raises(ValidationError):
+        Settings()

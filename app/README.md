@@ -65,6 +65,7 @@ CI regenerates it too and fails if the committed file is out of date.
 
 ```bash
 npm run typecheck
+npm test            # unit tests for the wallet and plan state (node --test)
 ```
 
 ## End-to-end tests

@@ -16,7 +16,11 @@ Guarantees:
   runs of each plan are posted late and older ones are recorded as skipped, so a week offline
   doesn't suddenly buy seven days of tokens at once.
 * **Skipped, not stuck.** A run that can't post (not enough tokens for a withdrawal, a vendor that
-  was removed) is recorded as skipped with the reason, and the plan moves on to its next run.
+  was removed) is recorded as skipped with the reason, and the plan moves on to its next run. A run
+  time that already has a record (say, after a pause and resume across clocks that disagree) is
+  stepped over instead of failing the plan's transaction on every pass.
+* **One bad plan doesn't stop the rest.** An unexpected error in one plan is logged and that plan
+  is retried next pass; the other due plans still run, and the loop keeps going.
 """
 
 import argparse
@@ -52,6 +56,8 @@ class PassSummary:
     plans: int = 0
     posted: int = 0
     skipped: int = 0
+    # Plans that hit an unexpected error; they are tried again on the next pass.
+    failed: int = 0
 
 
 def run_key(plan_id: str, when: datetime) -> str:
@@ -96,6 +102,17 @@ def run_plan(session: Session, plan_id: str, now: datetime, max_catch_up: int) -
 
     cadence = Cadence(plan.cadence)
     times = due_runs(plan.anchor_at, cadence, plan.next_run_at, now)
+    if times:
+        # A run time that was already recorded must not be inserted again: the unique constraint
+        # would fail the whole transaction, leave next_run_at where it is, and wedge the plan.
+        recorded = set(
+            session.scalars(
+                select(PlanRun.scheduled_for).where(
+                    PlanRun.plan_id == plan.id, PlanRun.scheduled_for >= times[0]
+                )
+            )
+        )
+        times = [t for t in times if t not in recorded]
     first_attempted = max(0, len(times) - max_catch_up)
     runs: list[PlanRun] = []
     for i, when in enumerate(times):
@@ -143,8 +160,15 @@ def run_due_plans(
             return summary
         for plan_id in ids:
             seen.add(plan_id)
-            with factory() as session:
-                runs = run_plan(session, plan_id, now, catch_up)
+            try:
+                with factory() as session:
+                    runs = run_plan(session, plan_id, now, catch_up)
+            except Exception:
+                # Leaving the `with` block rolled the plan's transaction back. Without this, one
+                # broken plan (always first, as the most overdue) would stop every plan after it.
+                log.exception("plan %s failed; it will be retried on the next pass", plan_id)
+                summary.failed += 1
+                continue
             if runs:
                 summary.plans += 1
                 summary.posted += sum(r.status == RunStatus.POSTED for r in runs)
@@ -164,16 +188,26 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     factory = get_session_factory()
     while True:
-        summary = run_due_plans(factory)
-        if summary.plans:
-            log.info(
-                "ran %d plan(s): %d posted, %d skipped",
-                summary.plans,
-                summary.posted,
-                summary.skipped,
-            )
-        if args.once:
-            return
+        try:
+            summary = run_due_plans(factory)
+        except Exception:
+            # E.g. the database is briefly unreachable. Keep the daemon alive and try again.
+            if args.once:
+                raise
+            log.exception("scheduler pass failed; retrying in %s seconds", args.interval)
+        else:
+            if summary.plans or summary.failed:
+                log.info(
+                    "ran %d plan(s): %d posted, %d skipped, %d failed",
+                    summary.plans,
+                    summary.posted,
+                    summary.skipped,
+                    summary.failed,
+                )
+            if args.once:
+                if summary.failed:
+                    raise SystemExit(1)
+                return
         time.sleep(args.interval)
 
 
