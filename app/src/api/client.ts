@@ -9,6 +9,10 @@ export type Account = Schemas['AccountOut'];
 export type LedgerEntry = Schemas['LedgerEntryOut'];
 export type LedgerPage = Schemas['LedgerPage'];
 export type PostedEntry = Schemas['PostedEntryOut'];
+export type Plan = Schemas['PlanOut'];
+export type NewPlan = Schemas['PlanIn'];
+export type Cadence = Schemas['Cadence'];
+export type PlanKind = Schemas['PlanKind'];
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 /** Give up on a request after this long instead of waiting forever on a hung connection. */
@@ -80,6 +84,7 @@ async function request<T>(
         throw new ApiError(`Can't reach the API at ${BASE_URL}`);
       }
     }
+    if (res.status === 204) return undefined as T;
     if (!res.ok) {
       const payload = await res.json().catch(() => null);
       throw new ApiError(errorMessage(payload, res.status), res.status);
@@ -147,7 +152,28 @@ export const api = {
       headers: { 'Idempotency-Key': idempotencyKey },
       retry: true,
     }),
+
+  listPlans: (accountId: string, signal?: AbortSignal) =>
+    request<Plan[]>(`/v1/accounts/${encodeURIComponent(accountId)}/plans`, { signal }),
+  // Not retried: a retry after a dropped response would create the plan twice.
+  createPlan: (accountId: string, plan: NewPlan) =>
+    request<Plan>(`/v1/accounts/${encodeURIComponent(accountId)}/plans`, {
+      method: 'POST',
+      body: plan,
+    }),
+  setPlanPaused: (accountId: string, planId: string, paused: boolean) =>
+    request<Plan>(planPath(accountId, planId), {
+      method: 'PATCH',
+      body: { status: paused ? 'paused' : 'active' },
+      retry: true, // setting the same status twice is harmless
+    }),
+  cancelPlan: (accountId: string, planId: string) =>
+    request<void>(planPath(accountId, planId), { method: 'DELETE', retry: true }),
 };
+
+function planPath(accountId: string, planId: string): string {
+  return `/v1/accounts/${encodeURIComponent(accountId)}/plans/${encodeURIComponent(planId)}`;
+}
 
 /**
  * A fresh key for one buy or spend. Sent with the request so a retry of it is applied only once.

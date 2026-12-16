@@ -28,6 +28,7 @@ dev = [
 
 [project.scripts]
 token-ninja-seed = "token_ninja_api.seed:main"
+token-ninja-scheduler = "token_ninja_api.scheduler:main"
 
 [build-system]
 requires = ["hatchling"]

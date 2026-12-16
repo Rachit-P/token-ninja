@@ -44,6 +44,12 @@ more tokens or compute than was paid for.
 | GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
 | POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |
 | POST | `/v1/accounts/{id}/redemptions` | Spend tokens `{vendor_id, tokens}` at a vendor |
+| POST | `/v1/accounts/{id}/plans` | Create a SIP `{kind: "sip", cadence, currency, amount}` or SWP `{kind: "swp", cadence, vendor_id, tokens}`, optional `start_at` |
+| GET | `/v1/accounts/{id}/plans` | Active and paused plans |
+| GET | `/v1/accounts/{id}/plans/{plan_id}` | One plan |
+| PATCH | `/v1/accounts/{id}/plans/{plan_id}` | Pause or resume `{status: "paused" \| "active"}` |
+| DELETE | `/v1/accounts/{id}/plans/{plan_id}` | Cancel a plan (its history is kept) |
+| GET | `/v1/accounts/{id}/plans/{plan_id}/runs` | What happened at each run time, newest first |
 
 ## Accounts and the token ledger
 
@@ -76,6 +82,39 @@ $ curl -s localhost:8000/v1/accounts/d6217984-…/redemptions -H 'content-type: 
     -d '{"vendor_id": "gpu-cloud", "tokens": "500"}'
 {"id":2,"kind":"redemption","tokens":"-500.00",…,"units":"2.0000","balance":"2000.00"}
 ```
+
+## Recurring plans (SIP and SWP)
+
+A **SIP** (systematic investment plan) buys tokens with currency on a schedule; an **SWP**
+(systematic withdrawal plan) spends tokens at a vendor on a schedule. Cadence is `daily`,
+`weekly` or `monthly`. The endpoints only store plans; the scheduler posts each run:
+
+```bash
+uv run token-ninja-scheduler            # checks for due plans every 60 seconds
+uv run token-ninja-scheduler --once     # one pass, e.g. from cron or a Kubernetes CronJob
+```
+
+What it guarantees, and how (`src/token_ninja_api/scheduler.py`):
+
+- **Exactly once.** Every run's ledger entry carries the idempotency key
+  `plan:<plan id>:<run time>`, and `plan_runs` has a unique row per run time, written in the same
+  transaction. A crash rolls back both, so a restart redoes the run cleanly.
+- **Several schedulers can run at once.** On Postgres each plan is claimed with
+  `SELECT … FOR UPDATE SKIP LOCKED`, so parallel workers split the due plans.
+  `tests/test_postgres_concurrency.py` starts four schedulers over 20 due plans and checks that
+  all 40 runs post exactly once.
+- **Bounded catch-up.** After downtime, the most recent `TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP` (3)
+  missed runs are posted and older ones are recorded as skipped, so a week offline doesn't buy
+  a week of tokens at once.
+- **Skipped, not stuck.** A run that can't post (an SWP with too few tokens, a vendor that was
+  removed) is recorded as skipped with the reason, and the plan carries on.
+- **No drift.** Run times are computed from the first run, not the previous one
+  (`schedule.py`, property-tested with Hypothesis). A monthly plan from 31 January runs on
+  28 or 29 February and then 31 March again. Times are UTC.
+- Pausing and resuming skips the runs that fell inside the pause. A scheduled run follows the
+  same rules as a manual one: same rounding, same overdraft check, same account lock.
+
+Ledger entries made by a plan have its `plan_id`.
 
 ## Database migrations
 

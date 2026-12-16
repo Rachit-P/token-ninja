@@ -99,3 +99,37 @@ test('quotes work without a wallet, and there is nothing to buy with', async ({ 
   await expect(page.getByTestId('purchase-result')).toContainText('2500 tokens');
   await expect(page.getByTestId('purchase-submit')).toHaveCount(0);
 });
+
+test('a recurring plan can be created, paused, resumed and cancelled', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('plans-empty')).toBeVisible();
+
+  // An SWP previews the compute each run buys.
+  await page.getByTestId('plan-kind-swp').click();
+  await page.getByTestId('plan-vendor-render-farm').click();
+  await page.getByTestId('plan-amount').fill('20');
+  await expect(page.getByTestId('plan-preview')).toHaveText('About 5 render-minute every week');
+
+  // A weekly SIP of 10 USD.
+  await page.getByTestId('plan-kind-sip').click();
+  await page.getByTestId('plan-currency-USD').click();
+  await page.getByTestId('plan-amount').fill('10');
+  await expect(page.getByTestId('plan-preview')).toHaveText('About 1000 tokens every week');
+  await page.getByTestId('plan-create').click();
+  await expect(page.getByTestId('plan-status')).toHaveText('Plan created. Its first run is now.');
+  await expect(page.getByTestId('plans-empty')).toHaveCount(0);
+
+  await expect(page.getByText('Buy 10 USD of tokens every week')).toBeVisible();
+  const next = page.locator('[data-testid^="plan-next-"]');
+  await expect(next).toContainText('Next run');
+
+  await page.locator('[data-testid^="plan-pause-"]').click();
+  await expect(next).toHaveText('Paused');
+  await page.reload();
+  await expect(next).toHaveText('Paused');
+  await page.locator('[data-testid^="plan-resume-"]').click();
+  await expect(next).toContainText('Next run');
+
+  await page.locator('[data-testid^="plan-cancel-"]').click();
+  await expect(page.getByTestId('plans-empty')).toBeVisible();
+});
