@@ -82,7 +82,8 @@ def create_plan(account_id: str, body: PlanIn, session: SessionDep) -> PlanOut:
     Runs repeat from `start_at` in UTC. Monthly plans keep their day of the month, moving to the
     month's last day when it is shorter (31 January, 28 February, 31 March).
     """
-    get_account(session, account_id)
+    # Locked so two concurrent creates can't both pass the plan limit below.
+    get_account(session, account_id, lock=True)
     check_amount(session, body)
     open_plans = session.scalar(
         select(func.count())

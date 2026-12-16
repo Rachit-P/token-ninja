@@ -103,11 +103,15 @@ What it guarantees, and how (`src/token_ninja_api/scheduler.py`):
   `SELECT … FOR UPDATE SKIP LOCKED`, so parallel workers split the due plans.
   `tests/test_postgres_concurrency.py` starts four schedulers over 20 due plans and checks that
   all 40 runs post exactly once.
-- **Bounded catch-up.** After downtime, the most recent `TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP` (3)
-  missed runs are posted and older ones are recorded as skipped, so a week offline doesn't buy
+- **Bounded catch-up.** After downtime, the most recent `TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP` (3,
+  at least 1) missed runs are posted and older ones are recorded as skipped, so a week offline doesn't buy
   a week of tokens at once.
 - **Skipped, not stuck.** A run that can't post (an SWP with too few tokens, a vendor that was
-  removed) is recorded as skipped with the reason, and the plan carries on.
+  removed) is recorded as skipped with the reason, and the plan carries on. A run time that
+  already has a record is stepped over rather than failing the plan's transaction on every pass.
+- **One bad plan can't stop the rest.** An unexpected error in one plan is logged, that plan is
+  retried on the next pass, and the other due plans still run. The loop survives a failed pass
+  (say, the database restarting); `--once` exits with status 1 if any plan failed, for cron.
 - **No drift.** Run times are computed from the first run, not the previous one
   (`schedule.py`, property-tested with Hypothesis). A monthly plan from 31 January runs on
   28 or 29 February and then 31 March again. Times are UTC.
