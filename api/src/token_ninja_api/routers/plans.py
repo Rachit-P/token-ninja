@@ -21,7 +21,8 @@ from token_ninja_api.conversion import (
 from token_ninja_api.db import get_session
 from token_ninja_api.ledger import active_currency, active_vendor, get_account
 from token_ninja_api.models import Plan, PlanKind, PlanRun, PlanStatus, RunStatus
-from token_ninja_api.schedule import Cadence, next_run_at_or_after, utc_now
+from token_ninja_api.plan_lifecycle import PlanAction, TransitionError, transition
+from token_ninja_api.schedule import Cadence, utc_now
 from token_ninja_api.schemas import PlanIn, PlanOut, PlanRunOut, PlanRunPage, PlanUpdate
 
 router = APIRouter(prefix="/accounts/{account_id}/plans", tags=["plans"])
@@ -46,6 +47,7 @@ def plan_out(plan: Plan) -> PlanOut:
         status=PlanStatus(plan.status),
         anchor_at=plan.anchor_at,
         next_run_at=plan.next_run_at if plan.status == PlanStatus.ACTIVE else None,
+        paused_at=plan.paused_at,
         created_at=plan.created_at,
     )
 
@@ -134,15 +136,30 @@ def read_plan(account_id: str, plan_id: str, session: SessionDep) -> PlanOut:
     return plan_out(get_plan(session, account_id, plan_id))
 
 
+def apply(session: Session, plan: Plan, action: PlanAction) -> None:
+    """Runs one lifecycle change (see plan_lifecycle.py) and commits it if anything changed."""
+    try:
+        changed = transition(plan, action, utc_now())
+    except TransitionError as exc:
+        session.rollback()
+        raise HTTPException(409, str(exc)) from exc
+    if changed:
+        session.commit()
+    else:
+        session.rollback()  # releases the row lock
+
+
 @router.patch("/{plan_id}", response_model=PlanOut)
 def update_plan(account_id: str, plan_id: str, body: PlanUpdate, session: SessionDep) -> PlanOut:
-    """Pause or resume a plan."""
+    """Pause or resume a plan.
+
+    Nothing posts while a plan is paused. A resumed plan picks up at its next run time from now
+    and doesn't make up the runs it missed.
+    """
     plan = get_plan(session, account_id, plan_id, lock=True)
-    if body.status == PlanStatus.ACTIVE and plan.status == PlanStatus.PAUSED:
-        # Pick up at the next run time from now; runs that fell inside the pause don't happen.
-        plan.next_run_at = next_run_at_or_after(plan.anchor_at, Cadence(plan.cadence), utc_now())
-    plan.status = body.status
-    session.commit()
+    apply(
+        session, plan, PlanAction.PAUSE if body.status == PlanStatus.PAUSED else PlanAction.RESUME
+    )
     return plan_out(plan)
 
 
@@ -150,8 +167,7 @@ def update_plan(account_id: str, plan_id: str, body: PlanUpdate, session: Sessio
 def cancel_plan(account_id: str, plan_id: str, session: SessionDep) -> Response:
     """Cancel a plan for good. Its past runs and ledger entries are kept."""
     plan = get_plan(session, account_id, plan_id, lock=True)
-    plan.status = PlanStatus.CANCELLED
-    session.commit()
+    apply(session, plan, PlanAction.CANCEL)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

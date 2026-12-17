@@ -115,7 +115,12 @@ What it guarantees, and how (`src/token_ninja_api/scheduler.py`):
 - **No drift.** Run times are computed from the first run, not the previous one
   (`schedule.py`, property-tested with Hypothesis). A monthly plan from 31 January runs on
   28 or 29 February and then 31 March again. Times are UTC.
-- Pausing and resuming skips the runs that fell inside the pause. A scheduled run follows the
+- **Pause and resume.** Nothing posts while a plan is paused, including a run that fell due just
+  before the pause but hadn't posted yet. Resuming picks up at the next run time from now and
+  doesn't make up the runs missed while paused. Repeating a pause or resume changes nothing, and a
+  cancelled plan stays cancelled. All status changes go through one transition table in
+  `plan_lifecycle.py`. A paused plan shows `paused_at`.
+- A scheduled run follows the
   same rules as a manual one: same rounding, same overdraft check, same account lock.
 
 Ledger entries made by a plan have its `plan_id`.

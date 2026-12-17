@@ -148,6 +148,8 @@ class Plan(Base):
     status: Mapped[str] = mapped_column(String(16), default=PlanStatus.ACTIVE)
     anchor_at: Mapped[datetime] = mapped_column(UTCDateTime)
     next_run_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    # Set while the plan is paused; null otherwise. Status changes live in plan_lifecycle.py.
+    paused_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now)
 
 
