@@ -10,6 +10,7 @@ import {
   OVERDUE_POLL_MS,
   replacePlan,
   RUN_GRACE_MS,
+  scheduleLabel,
 } from '../src/planState.ts';
 
 const NOW = Date.parse('2026-12-16T10:00:00Z');
@@ -27,6 +28,7 @@ function plan(id: string, status: Plan['status'], nextRunAt: string | null): Pla
     status,
     anchor_at: '2026-12-16T09:00:00Z',
     next_run_at: nextRunAt,
+    paused_at: status === 'paused' ? '2026-12-16T09:30:00Z' : null,
     created_at: '2026-12-16T09:00:00Z',
   };
 }
@@ -64,4 +66,12 @@ test('replacing and removing plans', () => {
 test('a created plan that a refresh already brought in is not listed twice', () => {
   const a = plan('a', 'active', '2026-12-16T10:05:00Z');
   assert.deepEqual(addPlan([a], a), [a]);
+});
+
+test('the schedule line shows the next run, or since when the plan is paused', () => {
+  const fmt = (iso: string) => `<${iso}>`;
+  assert.equal(scheduleLabel(plan('a', 'active', '2026-12-17T09:00:00Z'), fmt), 'Next run <2026-12-17T09:00:00Z>');
+  assert.equal(scheduleLabel(plan('p', 'paused', null), fmt), 'Paused since <2026-12-16T09:30:00Z>');
+  // Plans paused before the API recorded when.
+  assert.equal(scheduleLabel({ ...plan('p', 'paused', null), paused_at: null }, fmt), 'Paused');
 });

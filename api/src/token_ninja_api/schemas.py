@@ -136,7 +136,10 @@ class PlanIn(BaseModel):
 
 class PlanUpdate(BaseModel):
     status: Literal[PlanStatus.ACTIVE, PlanStatus.PAUSED] = Field(
-        description="Pause a plan, or resume it. A resumed plan doesn't make up paused runs."
+        description=(
+            "Pause a plan, or resume it. A resumed plan doesn't make up paused runs. Asking for "
+            "the status the plan already has changes nothing."
+        )
     )
 
 
@@ -152,6 +155,9 @@ class PlanOut(BaseModel):
     status: PlanStatus
     anchor_at: datetime
     next_run_at: datetime | None = Field(description="Null when the plan is paused.")
+    paused_at: datetime | None = Field(
+        description="When the plan was paused. Null when it is active."
+    )
     created_at: datetime
 
 

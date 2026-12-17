@@ -239,6 +239,9 @@ export interface paths {
         /**
          * Update Plan
          * @description Pause or resume a plan.
+         *
+         *     Nothing posts while a plan is paused. A resumed plan picks up at its next run time from now
+         *     and doesn't make up the runs it missed.
          */
         patch: operations["update_plan_v1_accounts__account_id__plans__plan_id__patch"];
         trace?: never;
@@ -420,6 +423,11 @@ export interface components {
              */
             next_run_at: string | null;
             /**
+             * Paused At
+             * @description When the plan was paused. Null when it is active.
+             */
+            paused_at: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -464,7 +472,7 @@ export interface components {
         PlanUpdate: {
             /**
              * Status
-             * @description Pause a plan, or resume it. A resumed plan doesn't make up paused runs.
+             * @description Pause a plan, or resume it. A resumed plan doesn't make up paused runs. Asking for the status the plan already has changes nothing.
              * @enum {string}
              */
             status: "active" | "paused";

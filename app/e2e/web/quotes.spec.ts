@@ -124,9 +124,9 @@ test('a recurring plan can be created, paused, resumed and cancelled', async ({ 
   await expect(next).toContainText('Next run');
 
   await page.locator('[data-testid^="plan-pause-"]').click();
-  await expect(next).toHaveText('Paused');
+  await expect(next).toHaveText(/^Paused since /);
   await page.reload();
-  await expect(next).toHaveText('Paused');
+  await expect(next).toHaveText(/^Paused since /);
   await page.locator('[data-testid^="plan-resume-"]').click();
   await expect(next).toContainText('Next run');
 

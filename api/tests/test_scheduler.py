@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from token_ninja_api import scheduler
 from token_ninja_api.models import Plan, PlanRun
+from token_ninja_api.routers import plans as plans_router
 from token_ninja_api.scheduler import MISSED, run_due_plans, run_key
 
 
@@ -99,6 +100,45 @@ def test_paused_and_cancelled_plans_do_not_run(client, factory, account):
     client.patch(f"/v1/accounts/{account}/plans/{a['id']}", json={"status": "paused"})
     client.delete(f"/v1/accounts/{account}/plans/{b['id']}")
     assert run_due_plans(factory, anchor(a) + timedelta(days=5)).plans == 0
+    assert balance(client, account) == "0.00"
+
+
+def test_resuming_does_not_back_fill_runs_missed_while_paused(
+    client, factory, account, monkeypatch
+):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    start = anchor(plan)
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    assert run_due_plans(factory, start + timedelta(minutes=1)).posted == 1
+
+    monkeypatch.setattr(plans_router, "utc_now", lambda: start + timedelta(hours=2))
+    client.patch(url, json={"status": "paused"})
+    # Five days go by; the scheduler keeps running but leaves the plan alone.
+    for day in range(1, 6):
+        assert run_due_plans(factory, start + timedelta(days=day, minutes=1)).plans == 0
+
+    monkeypatch.setattr(plans_router, "utc_now", lambda: start + timedelta(days=5, hours=2))
+    resumed = client.patch(url, json={"status": "active"}).json()
+    assert datetime.fromisoformat(resumed["next_run_at"]) == start + timedelta(days=6)
+    # Nothing is due straight after the resume: the five paused runs are not made up.
+    assert run_due_plans(factory, start + timedelta(days=5, hours=3)).plans == 0
+    assert run_due_plans(factory, start + timedelta(days=6, minutes=1)).posted == 1
+
+    assert balance(client, account) == "200.00"
+    history = runs(client, account, plan)
+    assert [(r["status"], datetime.fromisoformat(r["scheduled_for"])) for r in history] == [
+        ("posted", start + timedelta(days=6)),
+        ("posted", start),
+    ]
+
+
+def test_a_plan_paused_after_the_scheduler_listed_it_does_not_run(client, factory, account):
+    """run_plan checks the status again under the row lock, so a pause that lands between the
+    scheduler's due query and its run of the plan still wins."""
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    client.patch(f"/v1/accounts/{account}/plans/{plan['id']}", json={"status": "paused"})
+    with factory() as session:
+        assert scheduler.run_plan(session, plan["id"], anchor(plan) + timedelta(days=1), 3) == []
     assert balance(client, account) == "0.00"
 
 

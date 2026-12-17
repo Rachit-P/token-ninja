@@ -130,7 +130,7 @@ appId: com.rachitp.tokenninja
     direction: UP
 - tapOn: "Pause"
 - extendedWaitUntil:
-    visible: "Paused"
+    visible: "Paused since .*"
     timeout: 10000
 - tapOn: "Resume"
 - extendedWaitUntil:

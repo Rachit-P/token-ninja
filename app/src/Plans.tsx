@@ -14,7 +14,7 @@ import {
 } from './api/client';
 import { AmountInput, Button, Card, Chips } from './components/ui';
 import { isPositiveAmount, sanitizeAmount, trimDecimal } from './format';
-import { addPlan, nextRefreshDelay, replacePlan } from './planState';
+import { addPlan, nextRefreshDelay, replacePlan, scheduleLabel } from './planState';
 import { Colors, useTheme, useThemedStyles } from './theme';
 import { useWallet } from './walletContext';
 
@@ -185,9 +185,7 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
             <View key={plan.id} testID={`plan-${plan.id}`} style={styles.plan}>
               <Text style={styles.text}>{describePlan(plan, byId)}</Text>
               <Text testID={`plan-next-${plan.id}`} style={styles.small}>
-                {paused || !plan.next_run_at
-                  ? 'Paused'
-                  : `Next run ${formatWhen(plan.next_run_at)}`}
+                {scheduleLabel(plan, formatWhen)}
               </Text>
               <View style={styles.actions}>
                 <Button

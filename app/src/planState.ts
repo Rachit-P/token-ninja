@@ -27,6 +27,17 @@ export function nextRefreshDelay(plans: Plan[], nowMs: number): number | undefin
   return Math.min(Math.max(wait, wait > 0 ? 1000 : OVERDUE_POLL_MS), MAX_WAIT_MS);
 }
 
+/**
+ * The plan's schedule line: when it runs next, or since when it has been paused. `formatWhen`
+ * turns an ISO time into the reader's local date and time.
+ */
+export function scheduleLabel(plan: Plan, formatWhen: (iso: string) => string): string {
+  if (plan.status === 'paused') {
+    return plan.paused_at ? `Paused since ${formatWhen(plan.paused_at)}` : 'Paused';
+  }
+  return plan.next_run_at ? `Next run ${formatWhen(plan.next_run_at)}` : 'Paused';
+}
+
 /** The plans after a pause, resume or cancel answered: `next` replaces the plan, or removes it. */
 export function replacePlan(plans: Plan[], planId: string, next: Plan | undefined): Plan[] {
   return next ? plans.map((p) => (p.id === planId ? next : p)) : plans.filter((p) => p.id !== planId);

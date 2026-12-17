@@ -98,9 +98,11 @@ def test_pause_and_resume(client, account):
     paused = client.patch(url, json={"status": "paused"}).json()
     assert paused["status"] == "paused"
     assert paused["next_run_at"] is None
+    assert paused["paused_at"] is not None
 
     resumed = client.patch(url, json={"status": "active"}).json()
     assert resumed["status"] == "active"
+    assert resumed["paused_at"] is None
     assert datetime.fromisoformat(resumed["next_run_at"]) >= datetime.fromisoformat(
         plan["next_run_at"]
     )
@@ -125,3 +127,34 @@ def test_an_account_has_at_most_20_open_plans(client, account):
     first = client.get(f"/v1/accounts/{account}/plans").json()[0]["id"]
     client.delete(f"/v1/accounts/{account}/plans/{first}")
     assert client.post(f"/v1/accounts/{account}/plans", json=sip()).status_code == 201
+
+
+def test_pause_and_resume_are_safe_to_repeat(client, account):
+    """A retried request must not move the pause date or the next run."""
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip()).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+
+    again = client.patch(url, json={"status": "active"}).json()
+    assert again["next_run_at"] == plan["next_run_at"]
+
+    first = client.patch(url, json={"status": "paused"}).json()
+    second = client.patch(url, json={"status": "paused"}).json()
+    assert second["paused_at"] == first["paused_at"]
+
+
+def test_a_cancelled_plan_cannot_be_paused_or_resumed(client, account):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip()).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    client.patch(url, json={"status": "paused"})
+    assert client.delete(url).status_code == 204
+    for status in ("paused", "active"):
+        assert client.patch(url, json={"status": status}).status_code == 404
+
+
+def test_resuming_before_the_first_run_keeps_the_start(client, account):
+    start = (datetime.now(UTC) + timedelta(days=3)).replace(microsecond=0)
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip(start_at=start.isoformat())).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    client.patch(url, json={"status": "paused"})
+    resumed = client.patch(url, json={"status": "active"}).json()
+    assert datetime.fromisoformat(resumed["next_run_at"]) == start
