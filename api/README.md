@@ -50,6 +50,7 @@ more tokens or compute than was paid for.
 | PATCH | `/v1/accounts/{id}/plans/{plan_id}` | Pause or resume `{status: "paused" \| "active"}` |
 | DELETE | `/v1/accounts/{id}/plans/{plan_id}` | Cancel a plan (its history is kept) |
 | GET | `/v1/accounts/{id}/plans/{plan_id}/runs` | What happened at each run time, newest first |
+| GET | `/v1/accounts/{id}/plan-dashboard?days=30` | Upcoming runs with the balance after each, projected balance, paused plans and recently skipped runs (`days` 1 to 90) |
 
 ## Accounts and the token ledger
 
@@ -124,6 +125,24 @@ What it guarantees, and how (`src/token_ninja_api/scheduler.py`):
   same rules as a manual one: same rounding, same overdraft check, same account lock.
 
 Ledger entries made by a plan have its `plan_id`.
+
+### Plan dashboard
+
+`GET /v1/accounts/{id}/plan-dashboard?days=30` answers "if nothing else changes, what will my
+plans do?". It is read-only and replays the scheduler's rules on plain values
+(`projection.py`, no database, property-tested with Hypothesis):
+
+- Runs from every active plan are taken in time order, so a SIP that buys first funds an SWP
+  later the same day. The response lists each run with the tokens it moves and the balance after.
+- An SWP run the balance can't cover at that point is shown as skipped, as the scheduler would
+  skip it. So is a run whose currency or vendor is gone or whose amount converts to nothing.
+- Overdue runs (the scheduler hasn't reached them) are marked `overdue`; beyond
+  `TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP` they are shown as missed, matching the catch-up rule.
+- Totals: balance now, projected balance, tokens in and out, and the lowest balance and when.
+- Paused plans show how many run times passed while paused and when they would run if resumed
+  now. Skipped runs from the last `days` are listed, newest first.
+- It uses today's prices and assumes no other buys or spends. All math is in whole token cents,
+  like the ledger, so the totals are exact.
 
 ## Database migrations
 

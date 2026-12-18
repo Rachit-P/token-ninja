@@ -266,6 +266,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{account_id}/plan-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plan Dashboard
+         * @description What the account's plans will do in the next `days`, and what they missed recently.
+         *
+         *     Upcoming runs and the projected balance assume no other buys or spends and today's prices.
+         *     A withdrawal the balance can't cover at that point is shown as skipped, as the scheduler would.
+         */
+        get: operations["plan_dashboard_v1_accounts__account_id__plan_dashboard_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -356,6 +379,95 @@ export interface components {
              * @description Pass as `before_id` to get the next (older) page. Null on the last page.
              */
             next_before_id: number | null;
+        };
+        /** MissedRunOut */
+        MissedRunOut: {
+            /** Plan Id */
+            plan_id: string;
+            kind: components["schemas"]["PlanKind"];
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Reason */
+            reason: string | null;
+        };
+        /** PausedPlanOut */
+        PausedPlanOut: {
+            /** Plan Id */
+            plan_id: string;
+            kind: components["schemas"]["PlanKind"];
+            /** Paused At */
+            paused_at: string | null;
+            /**
+             * Missed Runs
+             * @description Run times that have passed while the plan was paused.
+             */
+            missed_runs: number;
+            /**
+             * Resumes At
+             * Format: date-time
+             * @description Its first run if it were resumed now.
+             */
+            resumes_at: string;
+        };
+        /** PlanDashboardOut */
+        PlanDashboardOut: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /**
+             * Balance
+             * @description The balance now.
+             */
+            balance: string;
+            /**
+             * Projected Balance
+             * @description The projected balance at `until`.
+             */
+            projected_balance: string;
+            /**
+             * Projected In
+             * @description Tokens SIPs are projected to buy.
+             */
+            projected_in: string;
+            /**
+             * Projected Out
+             * @description Tokens SWPs are projected to spend.
+             */
+            projected_out: string;
+            /**
+             * Lowest Balance
+             * @description The lowest projected balance in the window.
+             */
+            lowest_balance: string;
+            /**
+             * Lowest At
+             * @description When it is reached. Null: it is now.
+             */
+            lowest_at: string | null;
+            /** Upcoming */
+            upcoming: components["schemas"]["UpcomingRunOut"][];
+            /**
+             * Upcoming Truncated
+             * @description More runs fall in the window than are listed; the totals still count them.
+             */
+            upcoming_truncated: boolean;
+            /** Paused */
+            paused: components["schemas"]["PausedPlanOut"][];
+            /**
+             * Missed
+             * @description Skipped runs in the last `days`, newest first.
+             */
+            missed: components["schemas"]["MissedRunOut"][];
         };
         /**
          * PlanIn
@@ -594,6 +706,37 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "posted" | "skipped";
+        /** UpcomingRunOut */
+        UpcomingRunOut: {
+            /** Plan Id */
+            plan_id: string;
+            kind: components["schemas"]["PlanKind"];
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /**
+             * Tokens
+             * @description Tokens the run moves at today's rates: positive buys, negative spends, 0 if it would be skipped.
+             */
+            tokens: string;
+            /**
+             * Balance After
+             * @description Projected balance right after this run.
+             */
+            balance_after: string;
+            /**
+             * Skip Reason
+             * @description Why the run is projected to be skipped.
+             */
+            skip_reason: string | null;
+            /**
+             * Overdue
+             * @description The run time has passed and the scheduler hasn't run it.
+             */
+            overdue: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1136,6 +1279,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanRunPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_dashboard_v1_accounts__account_id__plan_dashboard_get: {
+        parameters: {
+            query?: {
+                /** @description How far ahead to project. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDashboardOut"];
                 };
             };
             /** @description Validation Error */
