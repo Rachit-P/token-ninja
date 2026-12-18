@@ -125,8 +125,21 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "Plan created\\. Its first run is now\\."
     timeout: 10000
+# The plan dashboard projects five weekly buys in the next 30 days on top of the 10 tokens held.
+# No scheduler runs in E2E, so the first one stays due.
 - scrollUntilVisible:
-    element: "Buy 10 USD of tokens every week"
+    element:
+      id: dashboard-projected
+- extendedWaitUntil:
+    visible:
+      id: dashboard-projected
+      text: "5,010"
+    timeout: 10000
+- assertVisible: "\\+1,000 tokens, then 1,010"
+# Back up to the plan's buttons. Not by the plan's name: the dashboard shows it too, so that
+# would stop with the plans card still off screen.
+- scrollUntilVisible:
+    element: "Pause"
     direction: UP
 - tapOn: "Pause"
 - extendedWaitUntil:

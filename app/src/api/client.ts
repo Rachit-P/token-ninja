@@ -13,6 +13,10 @@ export type Plan = Schemas['PlanOut'];
 export type NewPlan = Schemas['PlanIn'];
 export type Cadence = Schemas['Cadence'];
 export type PlanKind = Schemas['PlanKind'];
+export type PlanDashboard = Schemas['PlanDashboardOut'];
+export type UpcomingRun = Schemas['UpcomingRunOut'];
+export type PausedPlan = Schemas['PausedPlanOut'];
+export type MissedRun = Schemas['MissedRunOut'];
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 /** Give up on a request after this long instead of waiting forever on a hung connection. */
@@ -169,6 +173,11 @@ export const api = {
     }),
   cancelPlan: (accountId: string, planId: string) =>
     request<void>(planPath(accountId, planId), { method: 'DELETE', retry: true }),
+  getPlanDashboard: (accountId: string, days: number, signal?: AbortSignal) =>
+    request<PlanDashboard>(
+      `/v1/accounts/${encodeURIComponent(accountId)}/plan-dashboard?days=${days}`,
+      { signal },
+    ),
 };
 
 function planPath(accountId: string, planId: string): string {

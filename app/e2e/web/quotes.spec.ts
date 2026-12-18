@@ -119,7 +119,8 @@ test('a recurring plan can be created, paused, resumed and cancelled', async ({ 
   await expect(page.getByTestId('plan-status')).toHaveText('Plan created. Its first run is now.');
   await expect(page.getByTestId('plans-empty')).toHaveCount(0);
 
-  await expect(page.getByText('Buy 10 USD of tokens every week')).toBeVisible();
+  // .first(): the plan dashboard below names the plan too.
+  await expect(page.getByText('Buy 10 USD of tokens every week').first()).toBeVisible();
   const next = page.locator('[data-testid^="plan-next-"]');
   await expect(next).toContainText('Next run');
 
@@ -132,4 +133,46 @@ test('a recurring plan can be created, paused, resumed and cancelled', async ({ 
 
   await page.locator('[data-testid^="plan-cancel-"]').click();
   await expect(page.getByTestId('plans-empty')).toBeVisible();
+});
+
+test('the plan dashboard projects upcoming runs, skips and pauses', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('plans-empty')).toBeVisible();
+  await expect(page.getByTestId('dashboard-upcoming-empty')).toHaveText(
+    'No runs in the next 30 days.',
+  );
+
+  // A weekly SIP of 10 USD: 1000 tokens now (no scheduler runs in E2E, so it stays due) and
+  // four more in the next 30 days.
+  await page.getByTestId('plan-currency-USD').click();
+  await page.getByTestId('plan-amount').fill('10');
+  await page.getByTestId('plan-create').click();
+  await expect(page.getByTestId('plan-status')).toHaveText('Plan created. Its first run is now.');
+  await expect(page.getByTestId('dashboard-now')).toHaveText('0');
+  await expect(page.getByTestId('dashboard-projected')).toHaveText('5,000');
+  await expect(page.getByTestId('dashboard-in')).toHaveText('+5,000');
+  await expect(page.getByTestId('dashboard-run-0')).toContainText('due now');
+  await expect(page.getByTestId('dashboard-run-0')).toContainText('+1,000 tokens, then 1,000');
+  await expect(page.getByTestId('dashboard-more')).toHaveCount(0);
+
+  await page.getByTestId('dashboard-days-7').click();
+  await expect(page.getByTestId('dashboard-projected')).toHaveText('2,000');
+  await page.getByTestId('dashboard-days-30').click();
+
+  // A daily SWP of 2000 tokens spends faster than the SIP buys, so some runs can't post.
+  await page.getByTestId('plan-kind-swp').click();
+  await page.getByTestId('plan-vendor-gpu-cloud').click();
+  await page.getByTestId('plan-amount').fill('2000');
+  await page.getByTestId('plan-create').click();
+  await expect(page.getByTestId('dashboard-skip-warning')).toBeVisible();
+  await expect(page.getByTestId('dashboard-more')).toHaveText(/^Show all \d+$/);
+  await expect(page.getByText(/^Skipped: Not enough tokens at that point$/).first()).toBeVisible();
+
+  // Pausing the SWP moves it to the paused list and the warning goes away.
+  await page.locator('[data-testid^="plan-pause-"]').last().click();
+  await expect(page.locator('[data-testid^="dashboard-paused-"]')).toContainText(
+    'If resumed now, next run',
+  );
+  await expect(page.getByTestId('dashboard-skip-warning')).toHaveCount(0);
+  await expect(page.getByTestId('dashboard-projected')).toHaveText('5,000');
 });

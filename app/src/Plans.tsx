@@ -66,7 +66,16 @@ type PlansState =
  * Recurring plans: a SIP buys tokens on a schedule and an SWP spends them. The API's scheduler
  * makes each run; this card creates, pauses, resumes and cancels plans.
  */
-export function PlansCard({ currencies, vendors }: { currencies: Currency[]; vendors: Vendor[] }) {
+export function PlansCard({
+  currencies,
+  vendors,
+  onChange,
+}: {
+  currencies: Currency[];
+  vendors: Vendor[];
+  /** Called after the plans change here or a fresh list arrives, e.g. to refresh the dashboard. */
+  onChange?: () => void;
+}) {
   const { state: wallet, refresh: refreshWallet } = useWallet();
   const styles = useThemedStyles(makeStyles);
   const { colors } = useTheme();
@@ -78,6 +87,10 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [actionError, setActionError] = useState<string>();
   const byId = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
+  // A ref, so a new callback from the parent doesn't reset the refresh timer below.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const changed = useCallback(() => onChangeRef.current?.(), []);
 
   useEffect(() => {
     if (!accountId) return;
@@ -114,6 +127,7 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
         .then((fresh) => {
           if (edits.current === startedAt) setState({ status: 'ready', plans: fresh });
           else rearm();
+          changed();
         })
         .catch((e) => {
           if (e instanceof AbortedError || controller.signal.aborted) return;
@@ -125,12 +139,18 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
       clearTimeout(timer);
       controller.abort();
     };
-  }, [accountId, plans, refreshWallet]);
+  }, [accountId, plans, refreshWallet, changed]);
 
-  const replace = useCallback((planId: string, next: Plan | undefined) => {
-    edits.current += 1;
-    setState((s) => (s.status === 'ready' ? { ...s, plans: replacePlan(s.plans, planId, next) } : s));
-  }, []);
+  const replace = useCallback(
+    (planId: string, next: Plan | undefined) => {
+      edits.current += 1;
+      setState((s) =>
+        s.status === 'ready' ? { ...s, plans: replacePlan(s.plans, planId, next) } : s,
+      );
+      changed();
+    },
+    [changed],
+  );
 
   const act = useCallback(
     (planId: string, send: () => Promise<Plan | void>) => {
@@ -217,6 +237,7 @@ export function PlansCard({ currencies, vendors }: { currencies: Currency[]; ven
           onCreated={(plan) => {
             edits.current += 1;
             setState((s) => (s.status === 'ready' ? { ...s, plans: addPlan(s.plans, plan) } : s));
+            changed();
             // The first run is due now; the refresh timer picks it up once the scheduler posts it.
           }}
         />

@@ -58,11 +58,16 @@ Stop the API with `pkill -f "uvicorn token_ninja_api"`. For Postgres and the iOS
 - **Token SIP (Systematic Investment Plan), available now:** Schedule recurring purchases (daily, weekly or monthly) so you build a token balance steadily instead of buying all at once.
 - **Token SWP (Systematic Withdrawal Plan), available now:** Schedule recurring spending of tokens at a vendor, for example to fund regular compute usage. Converting back to currency is planned.
 - **Compute rental:** Spend tokens to rent compute for specific tasks.
-- **Dashboard:** See your balance, upcoming SIP and SWP runs, and spending over time.
+- **Plan dashboard, available now:** See every SIP and SWP run in the next 7, 30 or 90 days with the balance after each, the projected balance, the lowest point, runs that won't post because the balance can't cover them, paused plans and the runs they've missed, and runs skipped recently. The API projects it with the scheduler's own rules (`GET /v1/accounts/{id}/plan-dashboard`).
 
 <p align="center">
   <img src="docs/screenshot-plans.png" alt="The Recurring plans card: a weekly plan buying 10 USD of tokens and a daily plan spending 250 tokens at GPU Cloud, each with its next run time and Pause and Cancel buttons, above a form for a new plan" width="320">
   <img src="docs/screenshot-plans-dark.png" alt="The same card in dark mode" width="320">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-dashboard.png" alt="The Plan dashboard card over 30 days: balance now 540, 740 in 30 days, 5,000 bought by SIPs and 4,800 spent by SWPs, lowest 140 on Dec 25, a warning that 1 run won't post, a list of upcoming weekly buys and spends with the balance after each, and a paused Render Farm plan that missed 1 run" width="320">
+  <img src="docs/screenshot-dashboard-dark.png" alt="The same card in dark mode" width="320">
 </p>
 
 ## How redemption works
@@ -111,9 +116,9 @@ Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firef
 - [x] Light and dark themes, following the device or picked in the app
 - [x] Wallet in the app: balance, buy and spend from it, and transaction history
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
+- [x] Plan dashboard: upcoming runs, projected balance, missed and paused instalments
 - [ ] Sign-in, so accounts are protected
 - [ ] Android and web E2E workflows
-- [ ] Dashboard
 
 ## Contributing
 

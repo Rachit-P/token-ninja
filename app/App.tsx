@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AbortedError, api, ApiError, Currency, Vendor } from './src/api/client';
 import { BuyTokens } from './src/BuyTokens';
+import { PlanDashboardCard } from './src/PlanDashboard';
 import { PlansCard } from './src/Plans';
 import { RedeemTokens } from './src/RedeemTokens';
 import { Colors, ThemePreference, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
@@ -56,6 +57,9 @@ function Home() {
   // Bumped by "Try again" to reload the catalog after a failure, instead of needing an app restart.
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  // Bumped when the plans change, so the dashboard projects again.
+  const [plansVersion, setPlansVersion] = useState(0);
+  const plansChanged = useCallback(() => setPlansVersion((n) => n + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,7 +100,12 @@ function Home() {
             <WalletCard />
             <BuyTokens currencies={catalog.currencies} />
             <RedeemTokens vendors={catalog.vendors} />
-            <PlansCard currencies={catalog.currencies} vendors={catalog.vendors} />
+            <PlansCard
+              currencies={catalog.currencies}
+              vendors={catalog.vendors}
+              onChange={plansChanged}
+            />
+            <PlanDashboardCard vendors={catalog.vendors} plansVersion={plansVersion} />
             <HistoryCard vendors={catalog.vendors} />
           </>
         )}

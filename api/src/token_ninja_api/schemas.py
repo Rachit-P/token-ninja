@@ -173,3 +173,48 @@ class PlanRunOut(BaseModel):
 class PlanRunPage(BaseModel):
     runs: list[PlanRunOut]
     next_before_id: int | None
+
+
+class UpcomingRunOut(BaseModel):
+    plan_id: str
+    kind: PlanKind
+    scheduled_for: datetime
+    tokens: FixedDecimal = Field(
+        description="Tokens the run moves at today's rates: positive buys, negative spends, 0 if "
+        "it would be skipped."
+    )
+    balance_after: FixedDecimal = Field(description="Projected balance right after this run.")
+    skip_reason: str | None = Field(description="Why the run is projected to be skipped.")
+    overdue: bool = Field(description="The run time has passed and the scheduler hasn't run it.")
+
+
+class PausedPlanOut(BaseModel):
+    plan_id: str
+    kind: PlanKind
+    paused_at: datetime | None
+    missed_runs: int = Field(description="Run times that have passed while the plan was paused.")
+    resumes_at: datetime = Field(description="Its first run if it were resumed now.")
+
+
+class MissedRunOut(BaseModel):
+    plan_id: str
+    kind: PlanKind
+    scheduled_for: datetime
+    reason: str | None
+
+
+class PlanDashboardOut(BaseModel):
+    as_of: datetime
+    until: datetime
+    balance: FixedDecimal = Field(description="The balance now.")
+    projected_balance: FixedDecimal = Field(description="The projected balance at `until`.")
+    projected_in: FixedDecimal = Field(description="Tokens SIPs are projected to buy.")
+    projected_out: FixedDecimal = Field(description="Tokens SWPs are projected to spend.")
+    lowest_balance: FixedDecimal = Field(description="The lowest projected balance in the window.")
+    lowest_at: datetime | None = Field(description="When it is reached. Null: it is now.")
+    upcoming: list[UpcomingRunOut]
+    upcoming_truncated: bool = Field(
+        description="More runs fall in the window than are listed; the totals still count them."
+    )
+    paused: list[PausedPlanOut]
+    missed: list[MissedRunOut] = Field(description="Skipped runs in the last `days`, newest first.")
