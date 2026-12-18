@@ -24,8 +24,9 @@ export function formatTokens(value: string): string {
 /** A change in tokens with an explicit sign, e.g. "+1,000" or "−400" (a real minus sign). */
 export function formatDelta(value: string): string {
   const text = formatTokens(value);
-  if (text.startsWith('-')) return `\u2212${text.slice(1)}`;
-  return text === '0' ? '0' : `+${text}`;
+  // Zero has no sign, including the "-0.00" of a window with nothing spent.
+  if (text === '0' || text === '-0') return '0';
+  return text.startsWith('-') ? `\u2212${text.slice(1)}` : `+${text}`;
 }
 
 export type SummaryRow = { key: string; label: string; value: string };

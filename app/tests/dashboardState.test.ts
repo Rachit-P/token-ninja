@@ -58,6 +58,7 @@ test('deltas always carry a sign, with a real minus', () => {
   assert.equal(formatDelta('1000.00'), '+1,000');
   assert.equal(formatDelta('-400.00'), '\u2212400');
   assert.equal(formatDelta('0.00'), '0');
+  assert.equal(formatDelta('-0.00'), '0');
 });
 
 test('summary shows balance now, projected, in and out', () => {
@@ -71,6 +72,8 @@ test('summary shows balance now, projected, in and out', () => {
       ['out', 'Spent by SWPs', '\u2212800'],
     ],
   );
+  const nothingSpent = summaryRows(dashboard({ projected_out: '0.00' }), 30, when);
+  assert.equal(nothingSpent.find((r) => r.key === 'out')?.value, '0');
 });
 
 test('summary adds the lowest point only when the balance dips below now', () => {
