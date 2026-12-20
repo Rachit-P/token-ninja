@@ -3,6 +3,7 @@
 [![CI](https://github.com/Rachit-P/token-ninja/actions/workflows/ci.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/ci.yml)
 [![E2E iOS](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-ios.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-ios.yml)
 [![E2E macOS](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-macos.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-macos.yml)
+[![E2E web](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-web.yml/badge.svg)](https://github.com/Rachit-P/token-ninja/actions/workflows/e2e-web.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
@@ -104,8 +105,9 @@ flowchart LR
 | CI | API and app code | pytest with Hypothesis property tests and a coverage floor, ruff, mypy (strict), TypeScript typecheck, API type drift check |
 | E2E iOS | iPhone app | Maestro drives a Release build in the iOS Simulator (`app/e2e/ios`) |
 | E2E macOS | Mac | Playwright drives the web build in WebKit, Safari's engine (`app/e2e/web`) |
+| E2E web | Browsers | The same Playwright tests in Chromium and Firefox on Linux |
 
-Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firefox) will get their own workflows, reusing the same tests. See [COSTS.md](COSTS.md) for what is free and what could become paid.
+Android (Maestro on an Android emulator) will get its own workflow, reusing the same Maestro flows. See [COSTS.md](COSTS.md) for what is free and what could become paid.
 
 ## Roadmap
 
@@ -118,7 +120,8 @@ Android (Maestro on an Android emulator) and web (Playwright on Chrome and Firef
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [x] Plan dashboard: upcoming runs, projected balance, missed and paused instalments
 - [ ] Sign-in, so accounts are protected
-- [ ] Android and web E2E workflows
+- [x] Web E2E in Chromium and Firefox
+- [ ] Android E2E workflow
 
 ## Contributing
 

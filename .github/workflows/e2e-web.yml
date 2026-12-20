@@ -1,0 +1,61 @@
+# End-to-end tests for the web target: the app's web build in Chromium and Firefox,
+# driven by Playwright on Linux. Same tests as the macOS (WebKit) workflow. See app/e2e/web.
+name: E2E web (Chromium, Firefox)
+
+on:
+  push:
+  pull_request:
+
+# Same-repo PRs are already covered by the push run, so pull_request only runs for forks.
+
+concurrency:
+  group: e2e-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Start API
+        run: ./scripts/start-api-for-e2e.sh
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Install ${{ matrix.browser }}
+        working-directory: app
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Run Playwright tests
+        working-directory: app
+        run: npx playwright test --project=${{ matrix.browser }}
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: |
+            app/playwright-report
+            app/test-results
+            api/e2e-api.log
+          retention-days: 7
