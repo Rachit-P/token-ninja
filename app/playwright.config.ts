@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Web end-to-end tests. Start the API first (../scripts/start-api-for-e2e.sh).
 // Each browser is its own project so each CI workflow can pick one:
-//   macOS workflow -> webkit (Safari's engine)
-//   web workflow (later) -> chromium, firefox
+//   E2E macOS workflow -> webkit (Safari's engine)
+//   E2E web workflow   -> chromium, firefox
 export default defineConfig({
   testDir: './e2e/web',
   timeout: 30_000,
