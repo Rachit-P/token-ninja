@@ -42,6 +42,7 @@ more tokens or compute than was paid for.
 | POST | `/v1/accounts` | Create an account `{name}` |
 | GET | `/v1/accounts/{id}` | Account and its token balance |
 | GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
+| GET | `/v1/accounts/{id}/ledger.csv` | The whole ledger as a CSV download, oldest first, with the balance after each entry |
 | POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |
 | POST | `/v1/accounts/{id}/redemptions` | Spend tokens `{vendor_id, tokens}` at a vendor |
 | POST | `/v1/accounts/{id}/plans` | Create a SIP `{kind: "sip", cadence, currency, amount}` or SWP `{kind: "swp", cadence, vendor_id, tokens}`, optional `start_at` |

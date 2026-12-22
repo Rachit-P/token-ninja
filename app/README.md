@@ -43,7 +43,8 @@ them.
 history. "Create wallet" makes the account and saves its id with AsyncStorage, so the same wallet
 opens on the next launch. Once there is a wallet, each quote gets a Buy or Spend button that posts
 to the ledger. Every buy or spend sends a fresh `Idempotency-Key`, so the client can safely
-resend it after a dropped connection without charging twice.
+resend it after a dropped connection without charging twice. "Download CSV" under History saves
+every transaction, with the balance after each, from the API's `ledger.csv` endpoint.
 
 There is no sign-in yet, so the saved account id is the only thing that grants access to the
 wallet. If the API no longer knows that id (for example, a fresh local database), the app forgets

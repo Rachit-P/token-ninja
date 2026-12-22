@@ -142,6 +142,9 @@ export const api = {
         (beforeId === undefined ? '' : `&before_id=${beforeId}`),
       { signal },
     ),
+  /** Where the whole ledger can be downloaded as CSV. Opened by the browser, not fetched here. */
+  ledgerCsvUrl: (accountId: string) =>
+    `${BASE_URL}/v1/accounts/${encodeURIComponent(accountId)}/ledger.csv`,
   buyTokens: (accountId: string, currency: string, amount: string, idempotencyKey: string) =>
     request<PostedEntry>(`/v1/accounts/${encodeURIComponent(accountId)}/purchases`, {
       method: 'POST',

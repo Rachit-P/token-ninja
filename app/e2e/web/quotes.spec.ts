@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Download, expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -58,6 +58,7 @@ test('a wallet keeps a balance and a history of buys and spends', async ({ page 
   await page.getByTestId('wallet-create').click();
   await expect(page.getByTestId('wallet-balance')).toHaveText('0');
   await expect(page.getByTestId('history-empty')).toBeVisible();
+  await expect(page.getByTestId('history-export')).toHaveCount(0);
 
   await page.getByTestId('currency-USD').click();
   await page.getByTestId('purchase-amount').fill('25');
@@ -90,6 +91,21 @@ test('a wallet keeps a balance and a history of buys and spends', async ({ page 
   await expect(history).toHaveCount(2);
   await expect(history.nth(0)).toContainText('Spent 500 tokens on 2 GPU-hour at GPU Cloud');
   await expect(history.nth(1)).toContainText('Bought 2500 tokens with 25 USD');
+
+  // The history downloads as a CSV, oldest first, with the balance after each entry. It opens in
+  // a new tab; browsers differ on whether the download is reported on that tab or on this page.
+  const downloading = new Promise<Download>((resolve) => {
+    page.once('download', resolve);
+    page.context().once('page', (tab) => tab.once('download', resolve));
+  });
+  await page.getByTestId('history-export').click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('token-ninja-history.csv');
+  const csv = await (await page.request.get(download.url())).text();
+  const rows = csv.trim().split('\r\n');
+  expect(rows).toHaveLength(3);
+  expect(rows[1]).toContain(',purchase,2500.00,2500.00,');
+  expect(rows[2]).toContain(',redemption,-500.00,2000.00,');
 });
 
 test('quotes work without a wallet, and there is nothing to buy with', async ({ page }) => {
