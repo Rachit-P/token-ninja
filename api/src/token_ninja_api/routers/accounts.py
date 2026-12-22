@@ -5,6 +5,8 @@ the balance is the sum of the entries. There is no sign-in yet, so an account's 
 thing that grants access to it. Don't run this on the open internet until auth lands.
 """
 
+import csv
+import io
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
@@ -32,6 +34,25 @@ from token_ninja_api.schemas import (
     PurchaseIn,
     RedemptionIn,
 )
+
+LEDGER_CSV_COLUMNS = [
+    "id",
+    "created_at",
+    "kind",
+    "tokens",
+    "balance_after",
+    "tokens_per_unit",
+    "currency",
+    "amount",
+    "vendor_id",
+    "units",
+    "plan_id",
+]
+
+
+class CsvResponse(Response):
+    media_type = "text/csv"
+
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -108,6 +129,26 @@ def read_ledger(
     return LedgerPage(
         entries=[entry_out(e) for e in page],
         next_before_id=page[-1].id if len(rows) > limit else None,
+    )
+
+
+@router.get("/{account_id}/ledger.csv", response_class=CsvResponse)
+def export_ledger(account_id: str, session: SessionDep) -> CsvResponse:
+    """The whole ledger as a CSV download, oldest first, with the balance after each entry."""
+    get_account(session, account_id)
+    out = io.StringIO()
+    writer = csv.DictWriter(out, LEDGER_CSV_COLUMNS)
+    writer.writeheader()
+    cents = 0
+    query = select(LedgerEntry).where(LedgerEntry.account_id == account_id).order_by(LedgerEntry.id)
+    for entry in session.scalars(query):
+        cents += entry.token_cents
+        # JSON mode gives the same plain decimals and timestamps as the ledger endpoint.
+        row = entry_out(entry).model_dump(mode="json")
+        writer.writerow({**row, "balance_after": format(cents_to_tokens(cents), "f")})
+    return CsvResponse(
+        out.getvalue(),
+        headers={"Content-Disposition": 'attachment; filename="token-ninja-history.csv"'},
     )
 
 

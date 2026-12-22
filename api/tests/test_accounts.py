@@ -1,3 +1,6 @@
+import csv
+import io
+
 import pytest
 
 
@@ -111,3 +114,46 @@ def test_unknown_account_currency_and_vendor(client, account):
 def test_timestamps_are_utc_on_read(client, account):
     created = client.get(f"/v1/accounts/{account}").json()["created_at"]
     assert created.endswith("Z") or created.endswith("+00:00")
+
+
+def test_ledger_csv_lists_every_entry_with_a_running_balance(client, account):
+    for _ in range(60):  # more than one page of the JSON ledger
+        buy(client, account, "0.10", currency="INR")  # 0.12 tokens each
+    redeem(client, account, "5", vendor="render-farm")
+
+    res = client.get(f"/v1/accounts/{account}/ledger.csv")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/csv")
+    assert 'filename="token-ninja-history.csv"' in res.headers["content-disposition"]
+
+    rows = list(csv.DictReader(io.StringIO(res.text)))
+    assert len(rows) == 61
+    assert (rows[0]["kind"], rows[0]["currency"], rows[0]["balance_after"]) == (
+        "purchase",
+        "INR",
+        "0.12",
+    )
+    assert (rows[0]["vendor_id"], rows[0]["units"]) == ("", "")
+    assert (rows[-1]["kind"], rows[-1]["vendor_id"], rows[-1]["tokens"]) == (
+        "redemption",
+        "render-farm",
+        "-5.00",
+    )
+    assert rows[-1]["balance_after"] == balance(client, account) == "2.20"
+
+    # Every shared column matches the JSON ledger, value for value.
+    newest = client.get(f"/v1/accounts/{account}/ledger?limit=1").json()["entries"][0]
+    assert {k: rows[-1][k] for k in newest} == {
+        k: "" if v is None else str(v) for k, v in newest.items()
+    }
+
+
+def test_ledger_csv_of_an_empty_account_is_just_the_header(client, account):
+    res = client.get(f"/v1/accounts/{account}/ledger.csv")
+    assert res.text.splitlines() == [
+        "id,created_at,kind,tokens,balance_after,tokens_per_unit,currency,amount,vendor_id,units,plan_id"
+    ]
+
+
+def test_ledger_csv_of_an_unknown_account_is_404(client):
+    assert client.get("/v1/accounts/nope/ledger.csv").status_code == 404

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
-import { ApiError, LedgerEntry, PostedEntry, Vendor } from './api/client';
+import { api, ApiError, LedgerEntry, PostedEntry, Vendor } from './api/client';
 import { Button, Card } from './components/ui';
 import { trimDecimal } from './format';
 import { Colors, useTheme, useThemedStyles } from './theme';
@@ -77,7 +77,15 @@ function formatWhen(iso: string): string {
 export function HistoryCard({ vendors }: { vendors: Vendor[] }) {
   const { state, loadingMore, loadMoreError, loadMore } = useWallet();
   const styles = useThemedStyles(makeStyles);
+  const [exportError, setExportError] = useState<string>();
   if (state.status !== 'ready') return null;
+  const exportCsv = () => {
+    setExportError(undefined);
+    // The API sends the file as an attachment, so the browser downloads it (Safari on iPhone).
+    Linking.openURL(api.ledgerCsvUrl(state.account.id)).catch(() =>
+      setExportError("Couldn't open the download."),
+    );
+  };
   const byId = new Map(vendors.map((v) => [v.id, v]));
 
   return (
@@ -111,6 +119,10 @@ export function HistoryCard({ vendors }: { vendors: Vendor[] }) {
         />
       )}
       {loadMoreError && <Text style={styles.error}>{loadMoreError}</Text>}
+      {state.entries.length > 0 && (
+        <Button testID="history-export" label="Download CSV" secondary onPress={exportCsv} />
+      )}
+      {exportError && <Text style={styles.error}>{exportError}</Text>}
     </Card>
   );
 }

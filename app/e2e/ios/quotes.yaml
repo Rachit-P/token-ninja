@@ -159,3 +159,7 @@ appId: com.rachitp.tokenninja
 - scrollUntilVisible:
     element: "Bought 30 tokens with 25 INR"
 - assertVisible: "Spent 20 tokens on 5 render-minute at Render Farm"
+# The CSV download opens Safari, so only its button is checked here; e2e/web checks the file.
+- scrollUntilVisible:
+    element:
+      id: history-export

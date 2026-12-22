@@ -117,6 +117,7 @@ Android (Maestro on an Android emulator) will get its own workflow, reusing the 
 - [x] Accounts and an append-only token ledger with balances (API; no sign-in yet)
 - [x] Light and dark themes, following the device or picked in the app
 - [x] Wallet in the app: balance, buy and spend from it, and transaction history
+- [x] Export the transaction history as CSV
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [x] Plan dashboard: upcoming runs, projected balance, missed and paused instalments
 - [ ] Sign-in, so accounts are protected
