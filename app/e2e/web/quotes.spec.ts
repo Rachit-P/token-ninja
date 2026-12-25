@@ -192,3 +192,41 @@ test('the plan dashboard projects upcoming runs, skips and pauses', async ({ pag
   await expect(page.getByTestId('dashboard-skip-warning')).toHaveCount(0);
   await expect(page.getByTestId('dashboard-projected')).toHaveText('5,000');
 });
+
+test('a low-balance alert warns now, and says when plans will reach it', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('10');
+  await page.getByTestId('purchase-submit').click();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('1000');
+
+  await page.getByTestId('wallet-alert-edit').click();
+  await page.getByTestId('wallet-alert-amount').fill('600');
+  await page.getByTestId('wallet-alert-save').click();
+  await expect(page.getByTestId('wallet-alert')).toHaveText('Alert below 600 tokens.');
+
+  // A weekly SWP of 250 leaves 750, then 500: the dashboard warns before the wallet does.
+  await expect(page.getByTestId('dashboard-low-balance')).toHaveCount(0);
+  await page.getByTestId('plan-kind-swp').click();
+  await page.getByTestId('plan-vendor-gpu-cloud').click();
+  await page.getByTestId('plan-amount').fill('250');
+  await page.getByTestId('plan-create').click();
+  await expect(page.getByTestId('dashboard-low-balance')).toContainText(
+    'Drops below your alert of 600 tokens on ',
+  );
+  await expect(page.getByTestId('wallet-alert')).toHaveText('Alert below 600 tokens.');
+
+  // Spending below it warns in the wallet, also after a reload, until the alert is turned off.
+  await page.getByTestId('vendor-gpu-cloud').click();
+  await page.getByTestId('redeem-tokens').fill('500');
+  await page.getByTestId('redeem-submit').click();
+  const low = 'Running low: below your alert of 600 tokens.';
+  await expect(page.getByTestId('wallet-alert')).toHaveText(low);
+  await expect(page.getByTestId('dashboard-low-balance')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('wallet-alert')).toHaveText(low);
+  await page.getByTestId('wallet-alert-edit').click();
+  await page.getByTestId('wallet-alert-off').click();
+  await expect(page.getByTestId('wallet-alert')).toHaveCount(0);
+  await expect(page.getByTestId('wallet-alert-edit')).toHaveText('Set low-balance alert');
+});

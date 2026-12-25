@@ -136,6 +136,13 @@ export const api = {
     request<Account>('/v1/accounts', { method: 'POST', body: { name }, signal }),
   getAccount: (accountId: string, signal?: AbortSignal) =>
     request<Account>(`/v1/accounts/${encodeURIComponent(accountId)}`, { signal }),
+  /** Sets the low-balance alert, in tokens, or turns it off with null. */
+  setLowBalanceAlert: (accountId: string, tokens: string | null) =>
+    request<Account>(`/v1/accounts/${encodeURIComponent(accountId)}`, {
+      method: 'PATCH',
+      body: { low_balance_alert: tokens },
+      retry: true, // setting the same alert twice is harmless
+    }),
   getLedger: (accountId: string, beforeId?: number, signal?: AbortSignal) =>
     request<LedgerPage>(
       `/v1/accounts/${encodeURIComponent(accountId)}/ledger?limit=${LEDGER_PAGE_SIZE}` +

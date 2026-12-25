@@ -15,7 +15,7 @@ from token_ninja_api.conversion import cents_to_tokens
 from token_ninja_api.db import get_session
 from token_ninja_api.ledger import balance_cents, get_account
 from token_ninja_api.models import Currency, Plan, PlanKind, PlanRun, PlanStatus, RunStatus, Vendor
-from token_ninja_api.projection import PlanSnapshot, missed_while_paused, project
+from token_ninja_api.projection import PlanSnapshot, first_below, missed_while_paused, project
 from token_ninja_api.schedule import Cadence, next_run_at_or_after, utc_now
 from token_ninja_api.schemas import (
     MissedRunOut,
@@ -58,7 +58,7 @@ def plan_dashboard(
     Upcoming runs and the projected balance assume no other buys or spends and today's prices.
     A withdrawal the balance can't cover at that point is shown as skipped, as the scheduler would.
     """
-    get_account(session, account_id)
+    alert = get_account(session, account_id).low_balance_cents
     now = utc_now()
     until = now + timedelta(days=days)
     plans = list(
@@ -123,6 +123,8 @@ def plan_dashboard(
         projected_out=cents_to_tokens(projection.out_cents),
         lowest_balance=cents_to_tokens(projection.low_cents),
         lowest_at=projection.low_at,
+        low_balance_alert=None if alert is None else cents_to_tokens(alert),
+        low_balance_at=None if alert is None else first_below(projection, alert),
         upcoming=[
             UpcomingRunOut(
                 plan_id=r.plan_id,

@@ -93,6 +93,18 @@ export function refreshedWallet(
   };
 }
 
+/** True when the balance is below the wallet's low-balance alert. */
+export function isLowBalance(account: Account): boolean {
+  return (
+    account.low_balance_alert !== null && Number(account.balance) < Number(account.low_balance_alert)
+  );
+}
+
+/** Shows a changed low-balance alert. The balance stays: a buy or spend may have updated it since. */
+export function withAlert(wallet: ReadyWallet, alert: string | null): ReadyWallet {
+  return { ...wallet, account: { ...wallet.account, low_balance_alert: alert } };
+}
+
 /** Appends an older page of history. */
 export function appendedPage(wallet: ReadyWallet, page: LedgerPage): ReadyWallet {
   const known = new Set(wallet.entries.map((e) => e.id));

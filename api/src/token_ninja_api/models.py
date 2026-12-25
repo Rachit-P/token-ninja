@@ -77,6 +77,8 @@ class Account(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     name: Mapped[str] = mapped_column(String(128))
+    # Warn when the balance is below this many token cents. Null: no alert.
+    low_balance_cents: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=_now)
 
 

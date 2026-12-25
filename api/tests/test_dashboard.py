@@ -121,3 +121,25 @@ def test_long_windows_are_truncated_but_totals_count_everything(client, account,
     assert len(d["upcoming"]) == 10 and d["upcoming_truncated"] is True
     assert d["projected_in"] == d["projected_balance"]
     assert float(d["projected_in"]) >= 90 * 3 * 100
+
+
+def test_says_when_plans_take_the_balance_below_the_alert(client, account, monkeypatch):
+    client.post(f"/v1/accounts/{account}/purchases", json={"currency": "USD", "amount": "10"})
+    plan = make_plan(
+        client, account, kind="swp", cadence="daily", vendor_id="gpu-cloud", tokens="250"
+    )
+    start = datetime.fromisoformat(plan["anchor_at"])
+    at(monkeypatch, start)
+    assert dashboard(client, account)["low_balance_at"] is None  # no alert set
+
+    def low_balance_at(alert: str, **params) -> str | None:
+        client.patch(f"/v1/accounts/{account}", json={"low_balance_alert": alert})
+        d = dashboard(client, account, **params)
+        assert d["low_balance_alert"] == f"{alert}.00"
+        return d["low_balance_at"]
+
+    # 1000 tokens, 250 a day from now: 750, 500, 250, 0. Reaching the alert exactly is not below it.
+    third_run = low_balance_at("500")
+    assert third_run and datetime.fromisoformat(third_run) == start + timedelta(days=2)
+    assert low_balance_at("500", days=1) is None  # not within this window
+    assert low_balance_at("1001") is None  # below it already, nothing to predict

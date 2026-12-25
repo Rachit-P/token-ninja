@@ -54,6 +54,22 @@ appId: com.rachitp.tokenninja
     visible: "Added 30 tokens\\. Balance: 30 tokens\\."
     timeout: 10000
 
+# A low-balance alert above the 30 tokens held warns right away
+- scrollUntilVisible:
+    element:
+      id: wallet-alert-edit
+    direction: UP
+- tapOn:
+    id: wallet-alert-edit
+- tapOn:
+    id: wallet-alert-amount
+- inputText: "50"
+- tapOn:
+    id: wallet-alert-save
+- extendedWaitUntil:
+    visible: "Running low: below your alert of 50 tokens\\."
+    timeout: 10000
+
 # Spend tokens: the same 500 tokens are worth different compute at each vendor
 - scrollUntilVisible:
     element:
