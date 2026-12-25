@@ -56,6 +56,15 @@ export function summaryRows(
   return rows;
 }
 
+/** A warning that the plans will take the balance below the low-balance alert, if they will. */
+export function lowBalanceLine(
+  d: PlanDashboard,
+  formatWhen: (iso: string) => string,
+): string | undefined {
+  if (d.low_balance_alert === null || d.low_balance_at === null) return undefined;
+  return `Drops below your alert of ${formatTokens(d.low_balance_alert)} tokens on ${formatWhen(d.low_balance_at)}.`;
+}
+
 /** How many runs fall in the window that won't post, so the card can warn about them. */
 export function skippedCount(runs: UpcomingRun[]): number {
   return runs.filter((r) => r.skip_reason).length;

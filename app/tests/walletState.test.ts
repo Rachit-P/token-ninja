@@ -6,11 +6,13 @@ import type { Account, LedgerEntry, PostedEntry } from '../src/api/client';
 import {
   appendedPage,
   applyPosted,
+  isLowBalance,
   loadedWallet,
   refreshedWallet,
+  withAlert,
 } from '../src/walletState.ts';
 
-const account: Account = { id: 'a1', name: 'My wallet', created_at: '2026-12-16T00:00:00Z', balance: '0.00' };
+const account: Account = { id: 'a1', name: 'My wallet', created_at: '2026-12-16T00:00:00Z', balance: '0.00', low_balance_alert: null };
 
 function entry(id: number, tokens = '100.00'): LedgerEntry {
   return {
@@ -79,4 +81,22 @@ test('a refresh fills in a scheduled run between two of this device\'s posts', (
   w = applyPosted(w, posted(3, '300.00')); // entry 2 was the scheduler's
   w = refreshedWallet(w, { ...account, balance: '300.00' }, { entries: [entry(3), entry(2), entry(1)], next_before_id: null });
   assert.deepEqual(ids(w.entries), [3, 2, 1]);
+});
+
+test('the balance is low only when it is below the alert', () => {
+  const low = (balance: string, low_balance_alert: string | null) =>
+    isLowBalance({ ...account, balance, low_balance_alert });
+  assert.equal(low('0.00', null), false);
+  assert.equal(low('500.00', '500.00'), false);
+  assert.equal(low('499.99', '500.00'), true);
+  // Compared as numbers: as text, "1000.00" sorts before "500.00".
+  assert.equal(low('1000.00', '500.00'), false);
+});
+
+test('changing the alert keeps a balance that changed meanwhile', () => {
+  let w = loadedWallet(account, { entries: [], next_before_id: null });
+  w = applyPosted(w, posted(1, '100.00'));
+  w = withAlert(w, '500.00');
+  assert.equal(w.account.balance, '100.00');
+  assert.equal(w.account.low_balance_alert, '500.00');
 });

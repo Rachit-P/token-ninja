@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from token_ninja_api.conversion import cents_to_tokens
+from token_ninja_api.conversion import cents_to_tokens, tokens_to_cents
 from token_ninja_api.db import get_session
 from token_ninja_api.ledger import (
     Posted,
@@ -28,6 +28,7 @@ from token_ninja_api.models import Account, EntryKind, LedgerEntry
 from token_ninja_api.schemas import (
     AccountIn,
     AccountOut,
+    AccountUpdate,
     LedgerEntryOut,
     LedgerPage,
     PostedEntryOut,
@@ -80,6 +81,17 @@ def entry_out(entry: LedgerEntry) -> LedgerEntryOut:
     )
 
 
+def account_out(account: Account, balance: int) -> AccountOut:
+    alert = account.low_balance_cents
+    return AccountOut(
+        id=account.id,
+        name=account.name,
+        created_at=account.created_at,
+        balance=cents_to_tokens(balance),
+        low_balance_alert=None if alert is None else cents_to_tokens(alert),
+    )
+
+
 def respond(session: Session, posted: Posted, response: Response) -> PostedEntryOut:
     posted = commit_or_replay(session, posted)
     if posted.replayed:
@@ -96,20 +108,23 @@ def create_account(body: AccountIn, session: SessionDep) -> AccountOut:
     account = Account(name=body.name)
     session.add(account)
     session.commit()
-    return AccountOut(
-        id=account.id, name=account.name, created_at=account.created_at, balance=cents_to_tokens(0)
-    )
+    return account_out(account, 0)
 
 
 @router.get("/{account_id}", response_model=AccountOut)
 def read_account(account_id: str, session: SessionDep) -> AccountOut:
     account = get_account(session, account_id)
-    return AccountOut(
-        id=account.id,
-        name=account.name,
-        created_at=account.created_at,
-        balance=cents_to_tokens(balance_cents(session, account.id)),
-    )
+    return account_out(account, balance_cents(session, account.id))
+
+
+@router.patch("/{account_id}", response_model=AccountOut)
+def update_account(account_id: str, body: AccountUpdate, session: SessionDep) -> AccountOut:
+    """Set or turn off the low-balance alert."""
+    account = get_account(session, account_id)
+    alert = body.low_balance_alert
+    account.low_balance_cents = None if alert is None else tokens_to_cents(alert)
+    session.commit()
+    return account_out(account, balance_cents(session, account.id))
 
 
 @router.get("/{account_id}/ledger", response_model=LedgerPage)

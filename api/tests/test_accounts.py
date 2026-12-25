@@ -157,3 +157,33 @@ def test_ledger_csv_of_an_empty_account_is_just_the_header(client, account):
 
 def test_ledger_csv_of_an_unknown_account_is_404(client):
     assert client.get("/v1/accounts/nope/ledger.csv").status_code == 404
+
+
+def set_alert(client, account, value):
+    return client.patch(f"/v1/accounts/{account}", json={"low_balance_alert": value})
+
+
+def test_low_balance_alert_can_be_set_changed_and_turned_off(client, account):
+    assert client.get(f"/v1/accounts/{account}").json()["low_balance_alert"] is None
+    buy(client, account, "25")
+
+    res = set_alert(client, account, "500.5")
+    assert res.status_code == 200
+    assert res.json()["low_balance_alert"] == "500.50"
+    assert res.json()["balance"] == "2500.00"
+    assert client.get(f"/v1/accounts/{account}").json()["low_balance_alert"] == "500.50"
+
+    assert set_alert(client, account, "10").json()["low_balance_alert"] == "10.00"
+    assert set_alert(client, account, None).json()["low_balance_alert"] is None
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.001", "1" + "0" * 17, "lots"])
+def test_a_bad_low_balance_alert_is_rejected_and_changes_nothing(client, account, value):
+    set_alert(client, account, "500")
+    assert set_alert(client, account, value).status_code == 422
+    assert client.get(f"/v1/accounts/{account}").json()["low_balance_alert"] == "500.00"
+
+
+def test_low_balance_alert_needs_a_known_account_and_an_explicit_value(client, account):
+    assert set_alert(client, "nope", "5").status_code == 404
+    assert client.patch(f"/v1/accounts/{account}", json={}).status_code == 422

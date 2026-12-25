@@ -172,6 +172,16 @@ def project(
     )
 
 
+def first_below(projection: Projection, threshold_cents: int) -> datetime | None:
+    """When a run first takes the balance below the threshold. None if it never does, or if the
+    balance starts below it: there is no moment ahead to warn about."""
+    if projection.start_cents < threshold_cents:
+        return None
+    return next(
+        (r.scheduled_for for r in projection.runs if r.balance_after_cents < threshold_cents), None
+    )
+
+
 def missed_while_paused(
     anchor_at: datetime, cadence: Cadence, next_run_at: datetime, now: datetime
 ) -> int:

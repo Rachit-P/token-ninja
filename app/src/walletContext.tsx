@@ -17,6 +17,7 @@ import {
   loadedWallet,
   ReadyWallet,
   refreshedWallet,
+  withAlert,
 } from './walletState';
 
 /** Where the wallet's account id is kept between launches. */
@@ -43,6 +44,8 @@ type WalletContextValue = {
   loadMore: () => void;
   buy: (currency: string, amount: string) => Promise<PostedEntry>;
   redeem: (vendorId: string, tokens: string) => Promise<PostedEntry>;
+  /** Sets the low-balance alert, in tokens, or turns it off with null. */
+  setAlert: (tokens: string | null) => Promise<void>;
 };
 
 const WalletContext = createContext<WalletContextValue | undefined>(undefined);
@@ -134,12 +137,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const current = stateRef.current;
     if (current.status !== 'ready' || refreshing.current) return;
     const accountId = current.account.id;
+    const alertBefore = current.account.low_balance_alert;
     refreshing.current = true;
     Promise.all([api.getAccount(accountId), api.getLedger(accountId)])
       .then(([account, page]) =>
-        setState((s) =>
-          s.status === 'ready' && s.account.id === accountId ? refreshedWallet(s, account, page) : s,
-        ),
+        setState((s) => {
+          if (s.status !== 'ready' || s.account.id !== accountId) return s;
+          const next = refreshedWallet(s, account, page);
+          // An alert saved while this was loading is newer than the one it fetched.
+          const alert = s.account.low_balance_alert;
+          return alert === alertBefore ? next : withAlert(next, alert);
+        }),
       )
       // A failed background refresh keeps what is shown; the next one or a reload tries again.
       .catch(() => {})
@@ -185,6 +193,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [post],
   );
 
+  const setAlert = useCallback(async (tokens: string | null) => {
+    const current = stateRef.current;
+    if (current.status !== 'ready') throw new ApiError('Create a wallet first');
+    const account = await api.setLowBalanceAlert(current.account.id, tokens);
+    setState((s) =>
+      s.status === 'ready' && s.account.id === account.id
+        ? withAlert(s, account.low_balance_alert)
+        : s,
+    );
+  }, []);
+
   const value = useMemo(
     () => ({
       state,
@@ -198,6 +217,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       loadMore,
       buy,
       redeem,
+      setAlert,
     }),
     [
       state,
@@ -211,6 +231,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       loadMore,
       buy,
       redeem,
+      setAlert,
     ],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

@@ -6,6 +6,7 @@ import type { PausedPlan, PlanDashboard, UpcomingRun } from '../src/api/client';
 import {
   formatDelta,
   formatTokens,
+  lowBalanceLine,
   missedLine,
   pausedLine,
   runOutcome,
@@ -38,6 +39,8 @@ function dashboard(overrides: Partial<PlanDashboard> = {}): PlanDashboard {
     projected_out: '800.00',
     lowest_balance: '1600.00',
     lowest_at: null,
+    low_balance_alert: null,
+    low_balance_at: null,
     upcoming: [],
     upcoming_truncated: false,
     paused: [],
@@ -121,5 +124,17 @@ test('paused and missed lines', () => {
       when,
     ),
     '2026-12-10: Gone',
+  );
+});
+
+test('the dashboard warns only when plans will take the balance below the alert', () => {
+  assert.equal(lowBalanceLine(dashboard(), when), undefined);
+  assert.equal(lowBalanceLine(dashboard({ low_balance_alert: '1500.00' }), when), undefined);
+  assert.equal(
+    lowBalanceLine(
+      dashboard({ low_balance_alert: '1500.00', low_balance_at: '2026-12-28T09:00:00Z' }),
+      when,
+    ),
+    'Drops below your alert of 1,500 tokens on 2026-12-28.',
   );
 });

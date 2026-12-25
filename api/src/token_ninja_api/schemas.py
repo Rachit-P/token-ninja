@@ -18,6 +18,8 @@ FixedDecimal = Annotated[
 MAX_DIGITS = 20
 MAX_DECIMALS = 8
 PositiveAmount = Annotated[Decimal, Field(gt=0, max_digits=MAX_DIGITS, decimal_places=MAX_DECIMALS)]
+# Tokens stored as whole cents: the ledger's 2 decimals, and small enough for a BIGINT.
+TokenAmount = Annotated[Decimal, Field(gt=0, max_digits=17, decimal_places=2)]
 
 
 class CurrencyOut(BaseModel):
@@ -71,6 +73,17 @@ class AccountOut(BaseModel):
     name: str
     created_at: datetime
     balance: FixedDecimal
+    low_balance_alert: FixedDecimal | None = Field(
+        description="Warn when the balance is below this many tokens. Null: no alert."
+    )
+
+
+class AccountUpdate(BaseModel):
+    # Required, so an empty body can't be mistaken for turning the alert off.
+    low_balance_alert: TokenAmount | None = Field(
+        description="Warn when the balance is below this many tokens. Null turns the alert off.",
+        examples=["500"],
+    )
 
 
 class PurchaseIn(PurchaseQuoteIn):
@@ -212,6 +225,13 @@ class PlanDashboardOut(BaseModel):
     projected_out: FixedDecimal = Field(description="Tokens SWPs are projected to spend.")
     lowest_balance: FixedDecimal = Field(description="The lowest projected balance in the window.")
     lowest_at: datetime | None = Field(description="When it is reached. Null: it is now.")
+    low_balance_alert: FixedDecimal | None = Field(
+        description="The account's low-balance alert, in tokens. Null: no alert."
+    )
+    low_balance_at: datetime | None = Field(
+        description="When plans first take the balance below the alert. Null: they don't in this "
+        "window, there is no alert, or the balance is below it already."
+    )
     upcoming: list[UpcomingRunOut]
     upcoming_truncated: bool = Field(
         description="More runs fall in the window than are listed; the totals still count them."

@@ -8,6 +8,7 @@ import {
   DEFAULT_HORIZON,
   Horizon,
   HORIZONS,
+  lowBalanceLine,
   missedLine,
   pausedLine,
   runOutcome,
@@ -60,6 +61,8 @@ export function PlanDashboardCard({
   const accountId = wallet.status === 'ready' ? wallet.account.id : undefined;
   // The balance is part of the projection, so a buy or spend made by hand refreshes it too.
   const balance = wallet.status === 'ready' ? wallet.account.balance : undefined;
+  // So is the low-balance alert, which the dashboard says when the plans will reach.
+  const alert = wallet.status === 'ready' ? wallet.account.low_balance_alert : undefined;
   const [days, setDays] = useState<Horizon>(DEFAULT_HORIZON);
   const [loaded, setLoaded] = useState<Loaded>();
   const [error, setError] = useState<string>();
@@ -84,7 +87,7 @@ export function PlanDashboardCard({
         setError(e instanceof ApiError ? e.message : String(e));
       });
     return () => controller.abort();
-  }, [accountId, days, balance, plansVersion, attempt]);
+  }, [accountId, days, balance, alert, plansVersion, attempt]);
 
   if (!accountId) return null;
 
@@ -95,6 +98,7 @@ export function PlanDashboardCard({
 
   const d = loaded?.dashboard;
   const runs = d ? (expanded ? d.upcoming : d.upcoming.slice(0, COLLAPSED_RUNS)) : [];
+  const lowBalance = d && lowBalanceLine(d, formatDay);
   const skipped = d ? skippedCount(d.upcoming) : 0;
 
   return (
@@ -130,6 +134,11 @@ export function PlanDashboardCard({
               </View>
             ))}
           </View>
+          {lowBalance && (
+            <Text testID="dashboard-low-balance" style={styles.error}>
+              {lowBalance}
+            </Text>
+          )}
           <Text style={styles.small}>Assumes no other buys or spends and today's prices.</Text>
 
           <Text style={styles.heading}>Upcoming runs</Text>

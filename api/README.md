@@ -41,6 +41,7 @@ more tokens or compute than was paid for.
 | POST | `/v1/quotes/redemption` | `{vendor_id, tokens}` to vendor compute units |
 | POST | `/v1/accounts` | Create an account `{name}` |
 | GET | `/v1/accounts/{id}` | Account and its token balance |
+| PATCH | `/v1/accounts/{id}` | Set the low-balance alert `{low_balance_alert: "500"}`, or turn it off with `null` |
 | GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
 | GET | `/v1/accounts/{id}/ledger.csv` | The whole ledger as a CSV download, oldest first, with the balance after each entry |
 | POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |
@@ -140,6 +141,8 @@ plans do?". It is read-only and replays the scheduler's rules on plain values
 - Overdue runs (the scheduler hasn't reached them) are marked `overdue`; beyond
   `TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP` they are shown as missed, matching the catch-up rule.
 - Totals: balance now, projected balance, tokens in and out, and the lowest balance and when.
+- If the account has a low-balance alert, `low_balance_at` is the first run that takes the balance
+  below it. It is null when the balance is below the alert already.
 - Paused plans show how many run times passed while paused and when they would run if resumed
   now. Skipped runs from the last `days` are listed, newest first.
 - It uses today's prices and assumes no other buys or spends. All math is in whole token cents,

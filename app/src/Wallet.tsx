@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
-import { api, ApiError, LedgerEntry, PostedEntry, Vendor } from './api/client';
-import { Button, Card } from './components/ui';
-import { trimDecimal } from './format';
+import { Account, api, ApiError, LedgerEntry, PostedEntry, Vendor } from './api/client';
+import { AmountInput, Button, Card } from './components/ui';
+import { isPositiveAmount, sanitizeAmount, trimDecimal } from './format';
 import { Colors, useTheme, useThemedStyles } from './theme';
 import { useWallet } from './walletContext';
+import { isLowBalance } from './walletState';
 
 /** The wallet's balance, or a button to create one. */
 export function WalletCard() {
@@ -43,14 +44,101 @@ export function WalletCard() {
         </>
       )}
       {state.status === 'ready' && (
-        <View style={styles.balanceRow}>
-          <Text testID="wallet-balance" style={styles.balance}>
-            {trimDecimal(state.account.balance)}
-          </Text>
-          <Text style={styles.muted}>tokens</Text>
-        </View>
+        <>
+          <View style={styles.balanceRow}>
+            <Text testID="wallet-balance" style={styles.balance}>
+              {trimDecimal(state.account.balance)}
+            </Text>
+            <Text style={styles.muted}>tokens</Text>
+          </View>
+          <LowBalanceAlert account={state.account} />
+        </>
       )}
     </Card>
+  );
+}
+
+/** The low-balance alert: a warning when the balance is below it, and a way to change it. */
+function LowBalanceAlert({ account }: { account: Account }) {
+  const { setAlert } = useWallet();
+  const styles = useThemedStyles(makeStyles);
+  // The amount being typed, or undefined when the form is closed.
+  const [draft, setDraft] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const alert = account.low_balance_alert;
+
+  const save = (tokens: string | null) => {
+    setSaving(true);
+    setError(undefined);
+    setAlert(tokens)
+      .then(() => setDraft(undefined))
+      .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
+      .finally(() => setSaving(false));
+  };
+
+  if (draft === undefined) {
+    const label = alert === null ? 'Set low-balance alert' : 'Change alert';
+    return (
+      <>
+        {alert !== null && (
+          <Text testID="wallet-alert" style={isLowBalance(account) ? styles.error : styles.muted}>
+            {isLowBalance(account)
+              ? `Running low: below your alert of ${trimDecimal(alert)} tokens.`
+              : `Alert below ${trimDecimal(alert)} tokens.`}
+          </Text>
+        )}
+        <Button
+          secondary
+          testID="wallet-alert-edit"
+          label={label}
+          onPress={() => setDraft(alert === null ? '' : trimDecimal(alert))}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <Text style={styles.muted}>Warn me when my balance is below</Text>
+      <AmountInput
+        testID="wallet-alert-amount"
+        value={draft}
+        onChangeText={(text) => setDraft(sanitizeAmount(text))}
+        placeholder="Tokens, e.g. 500"
+      />
+      <View style={styles.buttonRow}>
+        <Button
+          testID="wallet-alert-save"
+          label={saving ? 'Saving…' : 'Save alert'}
+          disabled={saving || !isPositiveAmount(draft)}
+          onPress={() => save(draft)}
+        />
+        {alert !== null && (
+          <Button
+            secondary
+            testID="wallet-alert-off"
+            label="Turn off"
+            disabled={saving}
+            onPress={() => save(null)}
+          />
+        )}
+        <Button
+          secondary
+          testID="wallet-alert-cancel"
+          label="Cancel"
+          disabled={saving}
+          onPress={() => {
+            setDraft(undefined);
+            setError(undefined);
+          }}
+        />
+      </View>
+      {error && (
+        <Text testID="wallet-alert-error" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </>
   );
 }
 
@@ -133,6 +221,7 @@ const makeStyles = (c: Colors) =>
     muted: { color: c.mutedText },
     small: { fontSize: 12, color: c.mutedText },
     error: { color: c.error },
+    buttonRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
     balanceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
     balance: { fontSize: 36, fontWeight: '700', color: c.text, fontVariant: ['tabular-nums'] },
     entry: {

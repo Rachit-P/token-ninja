@@ -126,7 +126,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Account
+         * @description Set or turn off the low-balance alert.
+         */
+        patch: operations["update_account_v1_accounts__account_id__patch"];
         trace?: never;
     };
     "/v1/accounts/{account_id}/ledger": {
@@ -334,6 +338,20 @@ export interface components {
             created_at: string;
             /** Balance */
             balance: string;
+            /**
+             * Low Balance Alert
+             * @description Warn when the balance is below this many tokens. Null: no alert.
+             */
+            low_balance_alert: string | null;
+        };
+        /** AccountUpdate */
+        AccountUpdate: {
+            /**
+             * Low Balance Alert
+             * @description Warn when the balance is below this many tokens. Null turns the alert off.
+             * @example 500
+             */
+            low_balance_alert: number | string | null;
         };
         /**
          * Cadence
@@ -474,6 +492,16 @@ export interface components {
              * @description When it is reached. Null: it is now.
              */
             lowest_at: string | null;
+            /**
+             * Low Balance Alert
+             * @description The account's low-balance alert, in tokens. Null: no alert.
+             */
+            low_balance_alert: string | null;
+            /**
+             * Low Balance At
+             * @description When plans first take the balance below the alert. Null: they don't in this window, there is no alert, or the balance is below it already.
+             */
+            low_balance_at: string | null;
             /** Upcoming */
             upcoming: components["schemas"]["UpcomingRunOut"][];
             /**
@@ -961,6 +989,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_account_v1_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
