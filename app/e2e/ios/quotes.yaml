@@ -171,6 +171,12 @@ appId: com.rachitp.tokenninja
       id: plans-empty
     timeout: 10000
 
+# Spending by vendor: the one spend was at Render Farm
+- scrollUntilVisible:
+    element: "20 tokens spent in the last 30 days"
+- scrollUntilVisible:
+    element: "5 render-minute in 1 spend"
+
 # History lists both, newest first
 - scrollUntilVisible:
     element: "Bought 30 tokens with 25 INR"

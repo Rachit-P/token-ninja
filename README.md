@@ -59,6 +59,7 @@ Stop the API with `pkill -f "uvicorn token_ninja_api"`. For Postgres and the iOS
 - **Token SIP (Systematic Investment Plan), available now:** Schedule recurring purchases (daily, weekly or monthly) so you build a token balance steadily instead of buying all at once.
 - **Token SWP (Systematic Withdrawal Plan), available now:** Schedule recurring spending of tokens at a vendor, for example to fund regular compute usage. Converting back to currency is planned.
 - **Low-balance alert, available now:** Pick a balance to be warned at. The wallet warns when you are below it, and the plan dashboard says on which day your plans will take you there.
+- **Spending by vendor, available now:** See where your tokens went over the last 7, 30 or 90 days, and how much compute they bought at each vendor.
 - **Compute rental:** Spend tokens to rent compute for specific tasks.
 - **Plan dashboard, available now:** See every SIP and SWP run in the next 7, 30 or 90 days with the balance after each, the projected balance, the lowest point, runs that won't post because the balance can't cover them, paused plans and the runs they've missed, and runs skipped recently. The API projects it with the scheduler's own rules (`GET /v1/accounts/{id}/plan-dashboard`).
 
@@ -122,6 +123,7 @@ Android (Maestro on an Android emulator) will get its own workflow, reusing the 
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [x] Plan dashboard: upcoming runs, projected balance, missed and paused instalments
 - [x] Low-balance alert, with the date your plans will take you below it
+- [x] Spending by vendor over 7, 30 or 90 days
 - [ ] Sign-in, so accounts are protected
 - [x] Web E2E in Chromium and Firefox
 - [ ] Android E2E workflow

@@ -44,6 +44,7 @@ more tokens or compute than was paid for.
 | PATCH | `/v1/accounts/{id}` | Set the low-balance alert `{low_balance_alert: "500"}`, or turn it off with `null` |
 | GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
 | GET | `/v1/accounts/{id}/ledger.csv` | The whole ledger as a CSV download, oldest first, with the balance after each entry |
+| GET | `/v1/accounts/{id}/spending?days=30` | Tokens spent at each vendor in the last `days` (1 to 90), most first, with the compute units they bought |
 | POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |
 | POST | `/v1/accounts/{id}/redemptions` | Spend tokens `{vendor_id, tokens}` at a vendor |
 | POST | `/v1/accounts/{id}/plans` | Create a SIP `{kind: "sip", cadence, currency, amount}` or SWP `{kind: "swp", cadence, vendor_id, tokens}`, optional `start_at` |

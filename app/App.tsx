@@ -8,6 +8,7 @@ import { BuyTokens } from './src/BuyTokens';
 import { PlanDashboardCard } from './src/PlanDashboard';
 import { PlansCard } from './src/Plans';
 import { RedeemTokens } from './src/RedeemTokens';
+import { SpendingCard } from './src/Spending';
 import { Colors, ThemePreference, ThemeProvider, useTheme, useThemedStyles } from './src/theme';
 import { Chips } from './src/components/ui';
 import { HistoryCard, WalletCard } from './src/Wallet';
@@ -106,6 +107,7 @@ function Home() {
               onChange={plansChanged}
             />
             <PlanDashboardCard vendors={catalog.vendors} plansVersion={plansVersion} />
+            <SpendingCard />
             <HistoryCard vendors={catalog.vendors} />
           </>
         )}

@@ -108,6 +108,40 @@ test('a wallet keeps a balance and a history of buys and spends', async ({ page 
   expect(rows[2]).toContain(',redemption,-500.00,2000.00,');
 });
 
+test('spending is grouped by vendor and follows each spend', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('spending-empty')).toHaveText(
+    'Nothing spent in the last 30 days.',
+  );
+
+  // Buying is not spending.
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('50');
+  await page.getByTestId('purchase-submit').click();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('5000');
+  await expect(page.getByTestId('spending-empty')).toBeVisible();
+
+  await page.getByTestId('vendor-render-farm').click();
+  await page.getByTestId('redeem-tokens').fill('500');
+  await page.getByTestId('redeem-submit').click();
+  await expect(page.getByTestId('spending-render-farm')).toContainText('500 (100%)');
+
+  await page.getByTestId('vendor-gpu-cloud').click();
+  await page.getByTestId('redeem-tokens').fill('1500');
+  await page.getByTestId('redeem-submit').click();
+  await expect(page.getByTestId('spending-total')).toHaveText(
+    '2,000 tokens spent in the last 30 days',
+  );
+  await expect(page.getByTestId('spending-gpu-cloud')).toContainText('1,500 (75%)');
+  await expect(page.getByTestId('spending-gpu-cloud')).toContainText('6 GPU-hour in 1 spend');
+  await expect(page.getByTestId('spending-render-farm')).toContainText('500 (25%)');
+
+  await page.getByTestId('spending-days-7').click();
+  await expect(page.getByTestId('spending-total')).toHaveText(
+    '2,000 tokens spent in the last 7 days',
+  );
+});
+
 test('quotes work without a wallet, and there is nothing to buy with', async ({ page }) => {
   await expect(page.getByTestId('wallet-create')).toBeVisible();
   await page.getByTestId('currency-USD').click();
