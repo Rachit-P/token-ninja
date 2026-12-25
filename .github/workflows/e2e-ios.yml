@@ -27,10 +27,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
+      # Maestro needs Java. The runner image already has 17, so use that: setup-java downloads its
+      # own copy on macOS, and the job then fails whenever the download site is down.
+      - name: Use the runner's Java 17
+        run: |
+          test -x "$JAVA_HOME_17_arm64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_arm64/bin" >> "$GITHUB_PATH"
 
       # A fresh simulator spends several minutes on first-boot setup, so start it now and
       # let it finish while the app builds.
