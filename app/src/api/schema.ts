@@ -313,6 +313,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{account_id}/spending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spending
+         * @description Tokens spent at each vendor in the last `days`, most first. Counts manual and SWP spends.
+         */
+        get: operations["spending_v1_accounts__account_id__spending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -754,6 +774,29 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "posted" | "skipped";
+        /** SpendingOut */
+        SpendingOut: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+            /**
+             * Tokens
+             * @description Tokens spent at all vendors in the window.
+             */
+            tokens: string;
+            /**
+             * Vendors
+             * @description Vendors with a spend, most tokens first.
+             */
+            vendors: components["schemas"]["VendorSpendingOut"][];
+        };
         /** UpcomingRunOut */
         UpcomingRunOut: {
             /** Plan Id */
@@ -808,6 +851,30 @@ export interface components {
             unit: string;
             /** Tokens Per Unit */
             tokens_per_unit: string;
+        };
+        /** VendorSpendingOut */
+        VendorSpendingOut: {
+            /** Vendor Id */
+            vendor_id: string;
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Tokens
+             * @description Tokens spent at this vendor, as a positive number.
+             */
+            tokens: string;
+            /**
+             * Units
+             * @description Compute units those tokens bought.
+             */
+            units: string;
+            /**
+             * Count
+             * @description How many spends, manual and by SWPs.
+             */
+            count: number;
         };
     };
     responses: never;
@@ -1427,6 +1494,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanDashboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spending_v1_accounts__account_id__spending_get: {
+        parameters: {
+            query?: {
+                /** @description How far back to look. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingOut"];
                 };
             };
             /** @description Validation Error */

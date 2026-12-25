@@ -17,6 +17,8 @@ export type PlanDashboard = Schemas['PlanDashboardOut'];
 export type UpcomingRun = Schemas['UpcomingRunOut'];
 export type PausedPlan = Schemas['PausedPlanOut'];
 export type MissedRun = Schemas['MissedRunOut'];
+export type Spending = Schemas['SpendingOut'];
+export type VendorSpending = Schemas['VendorSpendingOut'];
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 /** Give up on a request after this long instead of waiting forever on a hung connection. */
@@ -188,6 +190,10 @@ export const api = {
       `/v1/accounts/${encodeURIComponent(accountId)}/plan-dashboard?days=${days}`,
       { signal },
     ),
+  getSpending: (accountId: string, days: number, signal?: AbortSignal) =>
+    request<Spending>(`/v1/accounts/${encodeURIComponent(accountId)}/spending?days=${days}`, {
+      signal,
+    }),
 };
 
 function planPath(accountId: string, planId: string): string {

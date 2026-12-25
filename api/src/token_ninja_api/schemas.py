@@ -238,3 +238,19 @@ class PlanDashboardOut(BaseModel):
     )
     paused: list[PausedPlanOut]
     missed: list[MissedRunOut] = Field(description="Skipped runs in the last `days`, newest first.")
+
+
+class VendorSpendingOut(BaseModel):
+    vendor_id: str
+    name: str
+    unit: str
+    tokens: FixedDecimal = Field(description="Tokens spent at this vendor, as a positive number.")
+    units: FixedDecimal = Field(description="Compute units those tokens bought.")
+    count: int = Field(description="How many spends, manual and by SWPs.")
+
+
+class SpendingOut(BaseModel):
+    since: datetime
+    until: datetime
+    tokens: FixedDecimal = Field(description="Tokens spent at all vendors in the window.")
+    vendors: list[VendorSpendingOut] = Field(description="Vendors with a spend, most tokens first.")

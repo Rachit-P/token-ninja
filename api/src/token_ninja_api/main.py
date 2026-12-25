@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 
 from token_ninja_api.conversion import ConversionError
 from token_ninja_api.ledger import LedgerError
-from token_ninja_api.routers import accounts, catalog, dashboard, plans, quotes
+from token_ninja_api.routers import accounts, catalog, dashboard, plans, quotes, spending
 from token_ninja_api.settings import get_settings
 
 
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     app.include_router(accounts.router, prefix="/v1")
     app.include_router(plans.router, prefix="/v1")
     app.include_router(dashboard.router, prefix="/v1")
+    app.include_router(spending.router, prefix="/v1")
     return app
 
 
