@@ -9,6 +9,7 @@ import {
   isLowBalance,
   loadedWallet,
   refreshedWallet,
+  shortfall,
   withAlert,
 } from '../src/walletState.ts';
 
@@ -99,4 +100,17 @@ test('changing the alert keeps a balance that changed meanwhile', () => {
   w = withAlert(w, '500.00');
   assert.equal(w.account.balance, '100.00');
   assert.equal(w.account.low_balance_alert, '500.00');
+});
+
+test('the shortfall is what the wallet is missing, exactly', () => {
+  assert.equal(shortfall('30.00', '500'), '470');
+  assert.equal(shortfall('0.10', '0.3'), '0.2');
+  assert.equal(shortfall('0.00', '.5'), '0.5');
+  assert.equal(shortfall('5.00', '12.'), '7');
+  assert.equal(shortfall('0.01', '999999999999.99999999'), '999999999999.98999999');
+});
+
+test('there is no shortfall when the wallet holds enough', () => {
+  assert.equal(shortfall('500.00', '500'), undefined);
+  assert.equal(shortfall('500.00', '499.99'), undefined);
 });

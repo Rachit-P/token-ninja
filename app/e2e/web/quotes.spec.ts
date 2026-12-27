@@ -264,3 +264,33 @@ test('a low-balance alert warns now, and says when plans will reach it', async (
   await expect(page.getByTestId('wallet-alert')).toHaveCount(0);
   await expect(page.getByTestId('wallet-alert-edit')).toHaveText('Set low-balance alert');
 });
+
+test('the whole balance can be spent in one tap, and a shortfall shows before spending', async ({
+  page,
+}) => {
+  await page.getByTestId('vendor-gpu-cloud').click();
+  await page.getByTestId('redeem-tokens').fill('500');
+  await expect(page.getByTestId('redeem-result')).toHaveText('500 tokens = 2 GPU-hour');
+  // Without a wallet there is no balance to use or to fall short of.
+  await expect(page.getByTestId('redeem-all')).toHaveCount(0);
+  await expect(page.getByTestId('redeem-shortfall')).toHaveCount(0);
+
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('redeem-shortfall')).toHaveText('You have 0 tokens, 500 short.');
+  await expect(page.getByTestId('redeem-all')).toHaveCount(0);
+
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('3.755');
+  await page.getByTestId('purchase-submit').click();
+  await expect(page.getByTestId('redeem-shortfall')).toHaveText(
+    'You have 375.5 tokens, 124.5 short.',
+  );
+
+  await page.getByTestId('redeem-all').click();
+  await expect(page.getByTestId('redeem-tokens')).toHaveValue('375.5');
+  await expect(page.getByTestId('redeem-shortfall')).toHaveCount(0);
+  await expect(page.getByTestId('redeem-result')).toHaveText('375.5 tokens = 1.502 GPU-hour');
+  await page.getByTestId('redeem-submit').click();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('0');
+  await expect(page.getByTestId('redeem-all')).toHaveCount(0);
+});
