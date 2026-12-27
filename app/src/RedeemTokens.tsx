@@ -8,6 +8,7 @@ import { useThemedStyles } from './theme';
 import { useQuote } from './useQuote';
 import { PostResult, usePost } from './Wallet';
 import { useWallet } from './walletContext';
+import { shortfall } from './walletState';
 
 export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
   const [vendorId, setVendorId] = useState(vendors[0]?.id);
@@ -21,6 +22,10 @@ export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
   const { data, error, pending } = useQuote(key, (signal) =>
     api.quoteRedemption(vendorId!, tokens, signal),
   );
+  const balance =
+    wallet.state.status === 'ready' ? trimDecimal(wallet.state.account.balance) : undefined;
+  const missing =
+    balance !== undefined && isPositiveAmount(tokens) ? shortfall(balance, tokens) : undefined;
   const options = useMemo(() => vendors.map((v) => ({ value: v.id, label: v.name })), [vendors]);
 
   return (
@@ -44,6 +49,18 @@ export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
         }}
         placeholder="Tokens to spend"
       />
+      {balance !== undefined && isPositiveAmount(balance) && (
+        <Button
+          secondary
+          testID="redeem-all"
+          label={`Use all ${balance} tokens`}
+          disabled={post.submitting}
+          onPress={() => {
+            setTokens(balance);
+            post.clear();
+          }}
+        />
+      )}
       <Result
         testID="redeem-result"
         pending={pending}
@@ -52,6 +69,11 @@ export function RedeemTokens({ vendors }: { vendors: Vendor[] }) {
           data && `${trimDecimal(data.tokens)} tokens = ${trimDecimal(data.units)} ${data.unit}`
         }
       />
+      {missing !== undefined && (
+        <Text testID="redeem-shortfall" style={styles.error}>
+          {`You have ${balance} tokens, ${missing} short.`}
+        </Text>
+      )}
       {wallet.state.status === 'ready' && data && !error && (
         <Button
           testID="redeem-submit"

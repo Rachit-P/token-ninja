@@ -100,6 +100,23 @@ export function isLowBalance(account: Account): boolean {
   );
 }
 
+/** A decimal string as a whole number of 1e-8 tokens, the finest amount the app accepts. */
+function toUnits(value: string): bigint {
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole || '0') * 100_000_000n + BigInt(fraction.padEnd(8, '0').slice(0, 8));
+}
+
+/**
+ * How many more tokens the wallet needs to spend `tokens`, or undefined when it holds enough.
+ * Exact, unlike subtracting floats, where 0.3 - 0.1 is 0.19999999999999998.
+ */
+export function shortfall(balance: string, tokens: string): string | undefined {
+  const missing = toUnits(tokens) - toUnits(balance);
+  if (missing <= 0n) return undefined;
+  const fraction = (missing % 100_000_000n).toString().padStart(8, '0').replace(/0+$/, '');
+  return `${missing / 100_000_000n}${fraction && `.${fraction}`}`;
+}
+
 /** Shows a changed low-balance alert. The balance stays: a buy or spend may have updated it since. */
 export function withAlert(wallet: ReadyWallet, alert: string | null): ReadyWallet {
   return { ...wallet, account: { ...wallet.account, low_balance_alert: alert } };

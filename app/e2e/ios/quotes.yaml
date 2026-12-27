@@ -93,7 +93,9 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "500 tokens = 125 render-minute"
     timeout: 10000
-# The wallet holds 30 tokens, so it can't spend 500
+# The wallet holds 30 tokens, so it can't spend 500, and the card says so before the tap
+- scrollUntilVisible:
+    element: "You have 30 tokens, 470 short\\."
 - scrollUntilVisible:
     element:
       id: redeem-submit
@@ -117,6 +119,12 @@ appId: com.rachitp.tokenninja
     id: redeem-submit
 - extendedWaitUntil:
     visible: "Spent 20 tokens on 5 render-minute\\. Balance: 10 tokens\\."
+    timeout: 10000
+# One tap fills in everything that is left
+- tapOn:
+    id: redeem-all
+- extendedWaitUntil:
+    visible: "10 tokens = 2\\.5 render-minute"
     timeout: 10000
 
 # Recurring plans: create a weekly SIP, pause it, resume it, cancel it
