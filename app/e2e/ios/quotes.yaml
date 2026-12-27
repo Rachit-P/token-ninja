@@ -71,9 +71,12 @@ appId: com.rachitp.tokenninja
     timeout: 10000
 
 # Spend tokens: the same 500 tokens are worth different compute at each vendor
+# `centerElement` keeps the card's title above the decimal pad. With the card at the bottom of the
+# screen, the pad covers it, and the taps meant to close the pad type digits instead.
 - scrollUntilVisible:
     element:
-      id: vendor-gpu-cloud
+      id: redeem-tokens
+    centerElement: true
 - tapOn:
     id: vendor-gpu-cloud
 - tapOn:
@@ -123,6 +126,7 @@ appId: com.rachitp.tokenninja
 - scrollUntilVisible:
     element:
       id: plan-currency-USD
+    centerElement: true
 - tapOn:
     id: plan-currency-USD
 - tapOn:
@@ -170,6 +174,12 @@ appId: com.rachitp.tokenninja
     visible:
       id: plans-empty
     timeout: 10000
+
+# Spending by vendor: the one spend was at Render Farm
+- scrollUntilVisible:
+    element: "20 tokens spent in the last 30 days"
+- scrollUntilVisible:
+    element: "5 render-minute in 1 spend"
 
 # History lists both, newest first
 - scrollUntilVisible:

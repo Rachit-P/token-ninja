@@ -46,6 +46,10 @@ to the ledger. Every buy or spend sends a fresh `Idempotency-Key`, so the client
 resend it after a dropped connection without charging twice. "Download CSV" under History saves
 every transaction, with the balance after each, from the API's `ledger.csv` endpoint.
 
+"Where your tokens went" (`src/Spending.tsx`) shows the tokens spent at each vendor over the last 7,
+30 or 90 days. It counts manual spends and SWP runs, and reloads whenever the ledger gets a new
+entry.
+
 There is no sign-in yet, so the saved account id is the only thing that grants access to the
 wallet. If the API no longer knows that id (for example, a fresh local database), the app forgets
 it and offers to create a new wallet.
