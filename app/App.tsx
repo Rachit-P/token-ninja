@@ -1,6 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { AbortedError, api, ApiError, Currency, Vendor } from './src/api/client';
@@ -76,7 +84,13 @@ function Home() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        // The decimal pad has no dismiss key, so scrolling closes it. Not on the web, where it would
+        // take the focus out of an amount whenever the page scrolls.
+        keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+      >
         <Text style={styles.title}>token-ninja</Text>
         <Text style={styles.subtitle}>Turn currency into compute tokens.</Text>
         <ThemeToggle />

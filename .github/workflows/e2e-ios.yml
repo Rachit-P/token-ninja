@@ -70,7 +70,12 @@ jobs:
         if: failure()
         working-directory: app
         run: |
-          maestro --device "$SIM_UDID" hierarchy | grep -oE '"(accessibilityText|text|resource-id)" *: *"[^"]+"' | sort -u || true
+          maestro --device "$SIM_UDID" hierarchy > /tmp/hierarchy.txt || true
+          # With each element's bounds, to see what a tap could have hit. Skip any lines before the JSON.
+          sed -n '/^{/,$p' /tmp/hierarchy.txt \
+            | jq -r '.. | .attributes? // empty | select((.accessibilityText // "") + (.text // "") + (."resource-id" // "") != "")
+                     | "\(.bounds) id=\(."resource-id") label=\(.accessibilityText) text=\(.text)"' \
+            || cat /tmp/hierarchy.txt
           echo "--- API log ---"
           tail -n 40 ../api/e2e-api.log || true
 
