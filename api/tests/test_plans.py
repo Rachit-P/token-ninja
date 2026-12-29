@@ -158,3 +158,54 @@ def test_resuming_before_the_first_run_keeps_the_start(client, account):
     client.patch(url, json={"status": "paused"})
     resumed = client.patch(url, json={"status": "active"}).json()
     assert datetime.fromisoformat(resumed["next_run_at"]) == start
+
+
+@pytest.mark.parametrize(
+    "body, change, stored",
+    [
+        (sip(), {"amount": "15"}, "15.00000000"),
+        (swp(), {"tokens": "300"}, "300.00000000"),
+    ],
+)
+def test_change_the_amount_and_keep_everything_else(client, account, body, change, stored):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=body).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    res = client.patch(url, json=change)
+    assert res.status_code == 200
+    assert res.json() == {**plan, next(iter(change)): stored}
+    assert client.get(url).json() == res.json()
+
+
+def test_a_paused_plan_can_change_and_stays_paused(client, account):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip()).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    paused = client.patch(url, json={"status": "paused"}).json()
+    changed = client.patch(url, json={"amount": "15"}).json()
+    assert changed == {**paused, "amount": "15.00000000"}
+
+    both = client.patch(url, json={"amount": "20", "status": "active"}).json()
+    assert (both["amount"], both["status"]) == ("20.00000000", "active")
+
+
+@pytest.mark.parametrize(
+    "body, change, detail",
+    [
+        (sip(), {"tokens": "5"}, "A SIP takes amount, not tokens"),
+        (swp(), {"amount": "5"}, "An SWP takes tokens, not amount"),
+        (sip(currency="INR"), {"amount": "0.001"}, "Amount is too small to buy any tokens"),
+        (swp(), {"tokens": "0.01"}, "Too few tokens to buy any compute"),
+        (swp(), {"tokens": "1.001"}, "tokens can have at most 2 decimal places"),
+        (sip(), {"amount": "0"}, None),
+        (sip(), {}, None),
+        # Nothing is saved when one part of the change is refused.
+        (sip(), {"tokens": "5", "status": "paused"}, "A SIP takes amount, not tokens"),
+    ],
+)
+def test_a_refused_change_leaves_the_plan_alone(client, account, body, change, detail):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=body).json()
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    res = client.patch(url, json=change)
+    assert res.status_code == 422
+    if detail:
+        assert res.json()["detail"] == detail
+    assert client.get(url).json() == plan

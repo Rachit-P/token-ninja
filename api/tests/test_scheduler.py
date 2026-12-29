@@ -59,6 +59,19 @@ def test_a_due_sip_buys_tokens_once(client, factory, account):
     assert datetime.fromisoformat(updated["next_run_at"]) == anchor(plan) + timedelta(days=1)
 
 
+def test_a_new_amount_applies_from_the_next_run_and_keeps_past_ones(client, factory, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="10")
+    run_due_plans(factory, anchor(plan))
+    res = client.patch(f"/v1/accounts/{account}/plans/{plan['id']}", json={"amount": "15"})
+    assert res.status_code == 200
+
+    # Changing the amount doesn't make the plan run again for a time already handled.
+    assert run_due_plans(factory, anchor(plan)).plans == 0
+    assert run_due_plans(factory, anchor(plan) + timedelta(days=1)).posted == 1
+    entries = client.get(f"/v1/accounts/{account}/ledger").json()["entries"]
+    assert [e["tokens"] for e in entries] == ["1500.00", "1000.00"]
+
+
 def test_nothing_runs_before_the_start(client, factory, account):
     plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="10")
     assert run_due_plans(factory, anchor(plan) - timedelta(seconds=1)).plans == 0

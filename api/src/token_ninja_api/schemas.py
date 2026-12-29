@@ -148,12 +148,27 @@ class PlanIn(BaseModel):
 
 
 class PlanUpdate(BaseModel):
-    status: Literal[PlanStatus.ACTIVE, PlanStatus.PAUSED] = Field(
+    """Send only what should change; anything left out stays as it is."""
+
+    status: Literal[PlanStatus.ACTIVE, PlanStatus.PAUSED] | None = Field(
+        default=None,
         description=(
             "Pause a plan, or resume it. A resumed plan doesn't make up paused runs. Asking for "
             "the status the plan already has changes nothing."
-        )
+        ),
     )
+    amount: PositiveAmount | None = Field(
+        default=None, description="A SIP's new amount per run, in its currency.", examples=["15"]
+    )
+    tokens: PositiveAmount | None = Field(
+        default=None, description="An SWP's new tokens per run.", examples=["300"]
+    )
+
+    @model_validator(mode="after")
+    def changes_something(self) -> Self:
+        if self.status is None and self.amount is None and self.tokens is None:
+            raise ValueError("send status, amount or tokens")
+        return self
 
 
 class PlanOut(BaseModel):

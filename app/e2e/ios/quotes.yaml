@@ -184,6 +184,20 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "Next run .*"
     timeout: 10000
+# Change the amount from 10 to 15 USD; saving closes the form and the decimal pad with it
+- tapOn: "Change amount"
+- tapOn:
+    id: plan-edit-amount
+- eraseText
+- inputText: "15"
+- extendedWaitUntil:
+    visible: "About 1500 tokens every week"
+    timeout: 10000
+- tapOn:
+    id: plan-edit-save
+- extendedWaitUntil:
+    visible: "Buy 15 USD of tokens every week"
+    timeout: 10000
 - tapOn: "Cancel plan"
 - extendedWaitUntil:
     visible:

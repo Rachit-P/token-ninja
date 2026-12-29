@@ -40,6 +40,26 @@ function floor2(value: number): string {
   return trimDecimal((Math.floor(value * 100 + 1e-9) / 100).toFixed(2));
 }
 
+/** What one run would buy, e.g. "About 1000 tokens every week", or undefined if it can't be told. */
+function previewRun(
+  kind: PlanKind,
+  cadence: Cadence,
+  amount: string,
+  currency: Currency | undefined,
+  vendor: Vendor | undefined,
+): string | undefined {
+  if (!isPositiveAmount(amount)) return undefined;
+  if (kind === 'sip') {
+    if (!currency) return undefined;
+    const tokens = Number(amount) * Number(currency.tokens_per_unit);
+    return `About ${floor2(tokens)} tokens every ${EVERY[cadence]}`;
+  }
+  if (!vendor) return undefined;
+  const units = Number(amount) / Number(vendor.tokens_per_unit);
+  const rounded = trimDecimal((Math.floor(units * 10_000 + 1e-9) / 10_000).toFixed(4));
+  return `About ${rounded} ${vendor.unit} every ${EVERY[cadence]}`;
+}
+
 /** Describes a plan in words, e.g. "Buy 10 USD of tokens every week". */
 export function describePlan(plan: Plan, vendors: Map<string, Vendor>): string {
   const every = `every ${EVERY[plan.cadence]}`;
@@ -64,7 +84,7 @@ type PlansState =
 
 /**
  * Recurring plans: a SIP buys tokens on a schedule and an SWP spends them. The API's scheduler
- * makes each run; this card creates, pauses, resumes and cancels plans.
+ * makes each run; this card creates, changes, pauses, resumes and cancels plans.
  */
 export function PlansCard({
   currencies,
@@ -86,6 +106,8 @@ export function PlansCard({
   // when plan B's request finished first, letting A be paused or cancelled twice.
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [actionError, setActionError] = useState<string>();
+  // The new amount being typed for one plan, or undefined when no plan is being changed.
+  const [draft, setDraft] = useState<{ planId: string; amount: string }>();
   const byId = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
   // A ref, so a new callback from the parent doesn't reset the refresh timer below.
   const onChangeRef = useRef(onChange);
@@ -153,12 +175,15 @@ export function PlansCard({
   );
 
   const act = useCallback(
-    (planId: string, send: () => Promise<Plan | void>) => {
+    (planId: string, send: () => Promise<Plan | void>, onDone?: () => void) => {
       edits.current += 1;
       setBusyIds((ids) => new Set(ids).add(planId));
       setActionError(undefined);
       send()
-        .then((next) => replace(planId, next || undefined))
+        .then((next) => {
+          replace(planId, next || undefined);
+          onDone?.();
+        })
         .catch((e) => {
           // The plan was cancelled elsewhere (another device, or a tap whose answer was lost):
           // it no longer exists, so stop showing buttons that can only fail.
@@ -207,28 +232,71 @@ export function PlansCard({
               <Text testID={`plan-next-${plan.id}`} style={styles.small}>
                 {scheduleLabel(plan, formatWhen)}
               </Text>
-              <View style={styles.actions}>
-                <Button
-                  secondary
-                  testID={`plan-${paused ? 'resume' : 'pause'}-${plan.id}`}
-                  label={paused ? 'Resume' : 'Pause'}
-                  disabled={busy}
-                  onPress={() =>
-                    act(plan.id, () => api.setPlanPaused(accountId, plan.id, !paused))
+              {draft?.planId === plan.id ? (
+                <PlanAmountForm
+                  plan={plan}
+                  amount={draft.amount}
+                  preview={previewRun(
+                    plan.kind,
+                    plan.cadence,
+                    draft.amount,
+                    currencies.find((c) => c.code === plan.currency),
+                    plan.vendor_id ? byId.get(plan.vendor_id) : undefined,
+                  )}
+                  busy={busy}
+                  onChangeAmount={(amount) => setDraft({ planId: plan.id, amount })}
+                  onSave={() =>
+                    act(
+                      plan.id,
+                      () => api.setPlanAmount(accountId, plan, draft.amount),
+                      // Another plan's form may have been opened while this one was saving.
+                      () => setDraft((d) => (d?.planId === plan.id ? undefined : d)),
+                    )
                   }
+                  onClose={() => {
+                    setDraft(undefined);
+                    setActionError(undefined);
+                  }}
                 />
-                <Button
-                  secondary
-                  testID={`plan-cancel-${plan.id}`}
-                  label="Cancel plan"
-                  disabled={busy}
-                  onPress={() => act(plan.id, () => api.cancelPlan(accountId, plan.id))}
-                />
-              </View>
+              ) : (
+                <View style={styles.actions}>
+                  <Button
+                    secondary
+                    testID={`plan-${paused ? 'resume' : 'pause'}-${plan.id}`}
+                    label={paused ? 'Resume' : 'Pause'}
+                    disabled={busy}
+                    onPress={() =>
+                      act(plan.id, () => api.setPlanPaused(accountId, plan.id, !paused))
+                    }
+                  />
+                  <Button
+                    secondary
+                    testID={`plan-edit-${plan.id}`}
+                    label="Change amount"
+                    disabled={busy}
+                    onPress={() => {
+                      const amount = trimDecimal(plan.amount ?? plan.tokens ?? '');
+                      setDraft({ planId: plan.id, amount });
+                      setActionError(undefined);
+                    }}
+                  />
+                  <Button
+                    secondary
+                    testID={`plan-cancel-${plan.id}`}
+                    label="Cancel plan"
+                    disabled={busy}
+                    onPress={() => act(plan.id, () => api.cancelPlan(accountId, plan.id))}
+                  />
+                </View>
+              )}
             </View>
           );
         })}
-      {actionError && <Text style={styles.error}>{actionError}</Text>}
+      {actionError && (
+        <Text testID="plans-action-error" style={styles.error}>
+          {actionError}
+        </Text>
+      )}
       {state.status === 'ready' && (
         <NewPlanForm
           accountId={accountId}
@@ -243,6 +311,57 @@ export function PlansCard({
         />
       )}
     </Card>
+  );
+}
+
+/** Replaces a plan's buttons while its amount is being changed. */
+function PlanAmountForm({
+  plan,
+  amount,
+  preview,
+  busy,
+  onChangeAmount,
+  onSave,
+  onClose,
+}: {
+  plan: Plan;
+  amount: string;
+  preview: string | undefined;
+  busy: boolean;
+  onChangeAmount: (amount: string) => void;
+  onSave: () => void;
+  onClose: () => void;
+}) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <>
+      <AmountInput
+        testID="plan-edit-amount"
+        value={amount}
+        onChangeText={(text) => onChangeAmount(sanitizeAmount(text))}
+        placeholder={plan.kind === 'sip' ? `Amount in ${plan.currency} per run` : 'Tokens per run'}
+      />
+      {preview && (
+        <Text testID="plan-edit-preview" style={styles.text}>
+          {preview}
+        </Text>
+      )}
+      <View style={styles.actions}>
+        <Button
+          testID="plan-edit-save"
+          label={busy ? 'Saving…' : 'Save amount'}
+          disabled={busy || !isPositiveAmount(amount)}
+          onPress={onSave}
+        />
+        <Button
+          secondary
+          testID="plan-edit-close"
+          label="Keep as is"
+          disabled={busy}
+          onPress={onClose}
+        />
+      </View>
+    </>
   );
 }
 
@@ -278,15 +397,7 @@ function NewPlanForm({
   );
 
   const valid = isPositiveAmount(amount) && (kind === 'sip' ? !!currency : !!vendor);
-  let preview: string | undefined;
-  if (valid && kind === 'sip' && currency) {
-    const tokens = Number(amount) * Number(currency.tokens_per_unit);
-    preview = `About ${floor2(tokens)} tokens every ${EVERY[cadence]}`;
-  } else if (valid && kind === 'swp' && vendor) {
-    const units = Number(amount) / Number(vendor.tokens_per_unit);
-    const rounded = trimDecimal((Math.floor(units * 10_000 + 1e-9) / 10_000).toFixed(4));
-    preview = `About ${rounded} ${vendor.unit} every ${EVERY[cadence]}`;
-  }
+  const preview = previewRun(kind, cadence, amount, currency, vendor);
 
   const edit = <T,>(set: (value: T) => void) => (value: T) => {
     set(value);
@@ -383,7 +494,7 @@ const makeStyles = (c: Colors) =>
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: c.border,
     },
-    actions: { flexDirection: 'row', gap: 8 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     form: {
       gap: 10,
       paddingTop: 12,

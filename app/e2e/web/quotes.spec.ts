@@ -181,6 +181,25 @@ test('a recurring plan can be created, paused, resumed and cancelled', async ({ 
   await page.locator('[data-testid^="plan-resume-"]').click();
   await expect(next).toContainText('Next run');
 
+  // Changing the amount keeps the plan and its schedule. A refused amount keeps the form open.
+  const schedule = await next.innerText();
+  await page.locator('[data-testid^="plan-edit-"]').click();
+  await expect(page.getByTestId('plan-edit-amount')).toHaveValue('10');
+  await page.getByTestId('plan-edit-amount').fill('0.00001');
+  await page.getByTestId('plan-edit-save').click();
+  await expect(page.getByTestId('plans-action-error')).toHaveText(
+    'Amount is too small to buy any tokens',
+  );
+  await page.getByTestId('plan-edit-amount').fill('15');
+  await expect(page.getByTestId('plan-edit-preview')).toHaveText('About 1500 tokens every week');
+  await page.getByTestId('plan-edit-save').click();
+  await expect(page.getByText('Buy 15 USD of tokens every week').first()).toBeVisible();
+  await expect(page.getByTestId('plan-edit-amount')).toHaveCount(0);
+  await expect(page.getByTestId('plans-action-error')).toHaveCount(0);
+  await expect(next).toHaveText(schedule);
+  // Resuming skipped the first run, so four are left in the next 30 days.
+  await expect(page.getByTestId('dashboard-projected')).toHaveText('6,000');
+
   await page.locator('[data-testid^="plan-cancel-"]').click();
   await expect(page.getByTestId('plans-empty')).toBeVisible();
 });

@@ -50,7 +50,7 @@ more tokens or compute than was paid for.
 | POST | `/v1/accounts/{id}/plans` | Create a SIP `{kind: "sip", cadence, currency, amount}` or SWP `{kind: "swp", cadence, vendor_id, tokens}`, optional `start_at` |
 | GET | `/v1/accounts/{id}/plans` | Active and paused plans |
 | GET | `/v1/accounts/{id}/plans/{plan_id}` | One plan |
-| PATCH | `/v1/accounts/{id}/plans/{plan_id}` | Pause or resume `{status: "paused" \| "active"}` |
+| PATCH | `/v1/accounts/{id}/plans/{plan_id}` | Pause or resume `{status: "paused" \| "active"}`, or change what runs that haven't posted yet buy `{amount}` (SIP) or spend `{tokens}` (SWP) |
 | DELETE | `/v1/accounts/{id}/plans/{plan_id}` | Cancel a plan (its history is kept) |
 | GET | `/v1/accounts/{id}/plans/{plan_id}/runs` | What happened at each run time, newest first |
 | GET | `/v1/accounts/{id}/plan-dashboard?days=30` | Upcoming runs with the balance after each, projected balance, paused plans and recently skipped runs (`days` 1 to 90) |

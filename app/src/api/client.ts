@@ -183,6 +183,13 @@ export const api = {
       body: { status: paused ? 'paused' : 'active' },
       retry: true, // setting the same status twice is harmless
     }),
+  /** Changes what each run buys (a SIP's currency amount) or spends (an SWP's tokens). */
+  setPlanAmount: (accountId: string, plan: Plan, amount: string) =>
+    request<Plan>(planPath(accountId, plan.id), {
+      method: 'PATCH',
+      body: plan.kind === 'sip' ? { amount } : { tokens: amount },
+      retry: true, // setting the same amount twice is harmless
+    }),
   cancelPlan: (accountId: string, planId: string) =>
     request<void>(planPath(accountId, planId), { method: 'DELETE', retry: true }),
   getPlanDashboard: (accountId: string, days: number, signal?: AbortSignal) =>
