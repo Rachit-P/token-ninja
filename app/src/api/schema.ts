@@ -262,10 +262,13 @@ export interface paths {
         head?: never;
         /**
          * Update Plan
-         * @description Pause or resume a plan.
+         * @description Pause or resume a plan, or change how much each run buys or spends.
          *
          *     Nothing posts while a plan is paused. A resumed plan picks up at its next run time from now
          *     and doesn't make up the runs it missed.
+         *
+         *     A new amount applies to every run that hasn't posted yet, including one that is already due.
+         *     The schedule and past runs stay as they are.
          */
         patch: operations["update_plan_v1_accounts__account_id__plans__plan_id__patch"];
         trace?: never;
@@ -648,14 +651,28 @@ export interface components {
          * @enum {string}
          */
         PlanStatus: "active" | "paused" | "cancelled";
-        /** PlanUpdate */
+        /**
+         * PlanUpdate
+         * @description Send only what should change; anything left out stays as it is.
+         */
         PlanUpdate: {
             /**
              * Status
              * @description Pause a plan, or resume it. A resumed plan doesn't make up paused runs. Asking for the status the plan already has changes nothing.
-             * @enum {string}
              */
-            status: "active" | "paused";
+            status?: ("active" | "paused") | null;
+            /**
+             * Amount
+             * @description A SIP's new amount per run, in its currency.
+             * @example 15
+             */
+            amount?: number | string | null;
+            /**
+             * Tokens
+             * @description An SWP's new tokens per run.
+             * @example 300
+             */
+            tokens?: number | string | null;
         };
         /** PostedEntryOut */
         PostedEntryOut: {

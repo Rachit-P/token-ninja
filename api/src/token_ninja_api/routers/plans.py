@@ -59,7 +59,7 @@ def get_plan(session: Session, account_id: str, plan_id: str, *, lock: bool = Fa
     return plan
 
 
-def check_amount(session: Session, body: PlanIn) -> None:
+def check_amount(session: Session, body: PlanIn | Plan) -> None:
     """Rejects a plan whose every run would be skipped because the amount converts to nothing."""
     try:
         if body.kind == PlanKind.SIP:
@@ -137,29 +137,46 @@ def read_plan(account_id: str, plan_id: str, session: SessionDep) -> PlanOut:
 
 
 def apply(session: Session, plan: Plan, action: PlanAction) -> None:
-    """Runs one lifecycle change (see plan_lifecycle.py) and commits it if anything changed."""
+    """Runs one lifecycle change (see plan_lifecycle.py) without committing it."""
     try:
-        changed = transition(plan, action, utc_now())
+        transition(plan, action, utc_now())
     except TransitionError as exc:
         session.rollback()
         raise HTTPException(409, str(exc)) from exc
-    if changed:
-        session.commit()
+
+
+def change_amount(session: Session, plan: Plan, body: PlanUpdate) -> None:
+    """Sets what each run buys or spends, without committing it."""
+    if plan.kind == PlanKind.SIP:
+        if body.tokens is not None:
+            raise HTTPException(422, "A SIP takes amount, not tokens")
+        plan.amount = body.amount
     else:
-        session.rollback()  # releases the row lock
+        if body.amount is not None:
+            raise HTTPException(422, "An SWP takes tokens, not amount")
+        plan.tokens = body.tokens
+    check_amount(session, plan)
 
 
 @router.patch("/{plan_id}", response_model=PlanOut)
 def update_plan(account_id: str, plan_id: str, body: PlanUpdate, session: SessionDep) -> PlanOut:
-    """Pause or resume a plan.
+    """Pause or resume a plan, or change how much each run buys or spends.
 
     Nothing posts while a plan is paused. A resumed plan picks up at its next run time from now
     and doesn't make up the runs it missed.
+
+    A new amount applies to every run that hasn't posted yet, including one that is already due.
+    The schedule and past runs stay as they are.
     """
+    # Locked, so the scheduler posts each run with either the old amount or the new one.
     plan = get_plan(session, account_id, plan_id, lock=True)
-    apply(
-        session, plan, PlanAction.PAUSE if body.status == PlanStatus.PAUSED else PlanAction.RESUME
-    )
+    if body.amount is not None or body.tokens is not None:
+        change_amount(session, plan, body)
+    if body.status is not None:
+        paused = body.status == PlanStatus.PAUSED
+        apply(session, plan, PlanAction.PAUSE if paused else PlanAction.RESUME)
+    session.commit()
+    session.refresh(plan)  # read the amount back as stored, so this matches later reads
     return plan_out(plan)
 
 
@@ -168,6 +185,7 @@ def cancel_plan(account_id: str, plan_id: str, session: SessionDep) -> Response:
     """Cancel a plan for good. Its past runs and ledger entries are kept."""
     plan = get_plan(session, account_id, plan_id, lock=True)
     apply(session, plan, PlanAction.CANCEL)
+    session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
