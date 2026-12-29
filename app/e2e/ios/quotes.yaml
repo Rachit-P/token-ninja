@@ -143,17 +143,13 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "About 1000 tokens every week"
     timeout: 10000
-# Close the decimal pad by tapping plain text. One tap sometimes doesn't close it, and then the
-# tap on "Create plan" lands on the keyboard instead, so tap until it is gone.
-- repeat:
-    times: 3
-    while:
-      visible:
-        id: inputView
-    commands:
-      - tapOn: "New plan"
-      - waitForAnimationToEnd:
-          timeout: 2000
+# Close the decimal pad by scrolling a little. Tapping plain text depends on where this long form
+# stopped on the screen: the text can sit behind the pad, and then the tap types on it instead.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 30%
+- waitForAnimationToEnd:
+    timeout: 2000
 - assertNotVisible:
     id: inputView
 - scrollUntilVisible:
