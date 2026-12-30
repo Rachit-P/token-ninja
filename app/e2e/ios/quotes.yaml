@@ -184,7 +184,7 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "Next run .*"
     timeout: 10000
-# Change the amount from 10 to 15 USD; saving closes the form and the decimal pad with it
+# Change the amount from 10 to 15 USD
 - tapOn: "Change amount"
 - tapOn:
     id: plan-edit-amount
@@ -193,6 +193,17 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "About 1500 tokens every week"
     timeout: 10000
+# The pad covers "Save amount" when the form is low on the screen, so close it by scrolling first.
+- swipe:
+    start: 50%, 40%
+    end: 50%, 30%
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertNotVisible:
+    id: inputView
+- scrollUntilVisible:
+    element:
+      id: plan-edit-save
 - tapOn:
     id: plan-edit-save
 - extendedWaitUntil:
