@@ -143,3 +143,15 @@ def test_says_when_plans_take_the_balance_below_the_alert(client, account, monke
     assert third_run and datetime.fromisoformat(third_run) == start + timedelta(days=2)
     assert low_balance_at("500", days=1) is None  # not within this window
     assert low_balance_at("1001") is None  # below it already, nothing to predict
+
+
+def test_a_run_the_owner_skipped_is_neither_upcoming_nor_missed(client, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="1")
+    before = dashboard(client, account, days=7)
+    client.post(
+        f"/v1/accounts/{account}/plans/{plan['id']}/skip", json={"run_at": plan["next_run_at"]}
+    )
+    after = dashboard(client, account, days=7)
+    assert after["upcoming"][0]["scheduled_for"] == before["upcoming"][1]["scheduled_for"]
+    assert len(after["upcoming"]) == len(before["upcoming"]) - 1
+    assert after["missed"] == []

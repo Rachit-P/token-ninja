@@ -51,6 +51,7 @@ more tokens or compute than was paid for.
 | GET | `/v1/accounts/{id}/plans` | Active and paused plans |
 | GET | `/v1/accounts/{id}/plans/{plan_id}` | One plan |
 | PATCH | `/v1/accounts/{id}/plans/{plan_id}` | Pause or resume `{status: "paused" \| "active"}`, or change what runs that haven't posted yet buy `{amount}` (SIP) or spend `{tokens}` (SWP) |
+| POST | `/v1/accounts/{id}/plans/{plan_id}/skip` | Skip the next run `{run_at: <the plan's next_run_at>}`; later runs keep their times |
 | DELETE | `/v1/accounts/{id}/plans/{plan_id}` | Cancel a plan (its history is kept) |
 | GET | `/v1/accounts/{id}/plans/{plan_id}/runs` | What happened at each run time, newest first |
 | GET | `/v1/accounts/{id}/plan-dashboard?days=30` | Upcoming runs with the balance after each, projected balance, paused plans and recently skipped runs (`days` 1 to 90) |
@@ -124,6 +125,9 @@ What it guarantees, and how (`src/token_ninja_api/scheduler.py`):
   doesn't make up the runs missed while paused. Repeating a pause or resume changes nothing, and a
   cancelled plan stays cancelled. All status changes go through one transition table in
   `plan_lifecycle.py`. A paused plan shows `paused_at`.
+- **Skip one run.** Skipping records the plan's next run as skipped and moves on to the one after,
+  with the schedule unchanged. The request names the run, so a retry can't skip two, and it is
+  refused once that run has posted.
 - A scheduled run follows the
   same rules as a manual one: same rounding, same overdraft check, same account lock.
 

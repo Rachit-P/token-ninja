@@ -200,6 +200,17 @@ test('a recurring plan can be created, paused, resumed and cancelled', async ({ 
   // Resuming skipped the first run, so four are left in the next 30 days.
   await expect(page.getByTestId('dashboard-projected')).toHaveText('6,000');
 
+  // Skipping the next run asks first, then drops one run and leaves the rest of the schedule.
+  await page.locator('[data-testid^="plan-skip-"]').click();
+  await page.getByTestId('plan-skip-close').click();
+  await expect(next).toHaveText(schedule);
+  await page.locator('[data-testid^="plan-skip-"]').click();
+  await page.getByTestId('plan-skip-confirm').click();
+  await expect(page.getByTestId('plan-skip-confirm')).toHaveCount(0);
+  await expect(next).toContainText('Next run');
+  await expect(next).not.toHaveText(schedule);
+  await expect(page.getByTestId('dashboard-projected')).toHaveText('4,500');
+
   await page.locator('[data-testid^="plan-cancel-"]').click();
   await expect(page.getByTestId('plans-empty')).toBeVisible();
 });

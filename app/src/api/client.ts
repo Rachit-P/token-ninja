@@ -190,6 +190,13 @@ export const api = {
       body: plan.kind === 'sip' ? { amount } : { tokens: amount },
       retry: true, // setting the same amount twice is harmless
     }),
+  /** Skips the plan's next run. It names the run, so sending it twice can't skip two. */
+  skipNextRun: (accountId: string, planId: string, runAt: string) =>
+    request<Plan>(`${planPath(accountId, planId)}/skip`, {
+      method: 'POST',
+      body: { run_at: runAt },
+      retry: true,
+    }),
   cancelPlan: (accountId: string, planId: string) =>
     request<void>(planPath(accountId, planId), { method: 'DELETE', retry: true }),
   getPlanDashboard: (accountId: string, days: number, signal?: AbortSignal) =>

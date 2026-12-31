@@ -171,6 +171,13 @@ class PlanUpdate(BaseModel):
         return self
 
 
+class SkipIn(BaseModel):
+    run_at: AwareDatetime = Field(
+        description="The run to skip: the plan's current `next_run_at`.",
+        examples=["2027-01-07T09:00:00Z"],
+    )
+
+
 class PlanOut(BaseModel):
     id: str
     account_id: str

@@ -185,6 +185,8 @@ appId: com.rachitp.tokenninja
     visible: "Next run .*"
     timeout: 10000
 # Change the amount from 10 to 15 USD
+- scrollUntilVisible:
+    element: "Change amount"
 - tapOn: "Change amount"
 - tapOn:
     id: plan-edit-amount
@@ -209,6 +211,18 @@ appId: com.rachitp.tokenninja
 - extendedWaitUntil:
     visible: "Buy 15 USD of tokens every week"
     timeout: 10000
+# Skip the next run: it asks first, and the plan's buttons come back once it is done
+- scrollUntilVisible:
+    element: "Skip next run"
+- tapOn: "Skip next run"
+- scrollUntilVisible:
+    element: "Skip this run"
+- tapOn: "Skip this run"
+- extendedWaitUntil:
+    visible: "Skip next run"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Cancel plan"
 - tapOn: "Cancel plan"
 - extendedWaitUntil:
     visible:

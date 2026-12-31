@@ -16,6 +16,7 @@ from token_ninja_api.db import get_session
 from token_ninja_api.ledger import balance_cents, get_account
 from token_ninja_api.models import Currency, Plan, PlanKind, PlanRun, PlanStatus, RunStatus, Vendor
 from token_ninja_api.projection import PlanSnapshot, first_below, missed_while_paused, project
+from token_ninja_api.routers.plans import SKIPPED_BY_OWNER
 from token_ninja_api.schedule import Cadence, next_run_at_or_after, utc_now
 from token_ninja_api.schemas import (
     MissedRunOut,
@@ -108,6 +109,7 @@ def plan_dashboard(
         .where(
             PlanRun.plan_id.in_(kinds),
             PlanRun.status == RunStatus.SKIPPED,
+            PlanRun.reason.is_distinct_from(SKIPPED_BY_OWNER),
             PlanRun.scheduled_for >= now - timedelta(days=days),
         )
         .order_by(PlanRun.scheduled_for.desc(), PlanRun.id.desc())
