@@ -317,3 +317,19 @@ def test_max_catch_up_must_be_at_least_one(monkeypatch, value):
     monkeypatch.setenv("TOKEN_NINJA_SCHEDULER_MAX_CATCH_UP", value)
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_a_run_the_owner_skipped_never_posts(client, factory, account):
+    plan = make_plan(client, account, kind="sip", cadence="daily", currency="USD", amount="10")
+    url = f"/v1/accounts/{account}/plans/{plan['id']}/skip"
+    assert client.post(url, json={"run_at": plan["next_run_at"]}).status_code == 200
+
+    assert run_due_plans(factory, anchor(plan) + timedelta(hours=1)).plans == 0
+    assert balance(client, account) == "0.00"
+    run_due_plans(factory, anchor(plan) + timedelta(days=1))
+    assert balance(client, account) == "1000.00"
+
+    # The second run has posted, so it is too late to skip it.
+    second = (anchor(plan) + timedelta(days=1)).isoformat()
+    res = client.post(url, json={"run_at": second})
+    assert (res.status_code, res.json()["detail"]) == (409, "That run has already happened")

@@ -4,7 +4,7 @@ These endpoints only store the plan. `token-ninja-scheduler` posts each run to t
 is due; see scheduler.py for its guarantees.
 """
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -22,8 +22,8 @@ from token_ninja_api.db import get_session
 from token_ninja_api.ledger import active_currency, active_vendor, get_account
 from token_ninja_api.models import Plan, PlanKind, PlanRun, PlanStatus, RunStatus
 from token_ninja_api.plan_lifecycle import PlanAction, TransitionError, transition
-from token_ninja_api.schedule import Cadence, utc_now
-from token_ninja_api.schemas import PlanIn, PlanOut, PlanRunOut, PlanRunPage, PlanUpdate
+from token_ninja_api.schedule import Cadence, next_run_at_or_after, utc_now
+from token_ninja_api.schemas import PlanIn, PlanOut, PlanRunOut, PlanRunPage, PlanUpdate, SkipIn
 
 router = APIRouter(prefix="/accounts/{account_id}/plans", tags=["plans"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -32,6 +32,8 @@ SessionDep = Annotated[Session, Depends(get_session)]
 MAX_OPEN_PLANS = 20
 # A start time this far in the past is treated as "now", to allow for clock differences.
 CLOCK_SKEW = timedelta(minutes=1)
+# The reason on a run the owner chose to skip. The dashboard leaves these out of the missed runs.
+SKIPPED_BY_OWNER = "Skipped by you"
 
 
 def plan_out(plan: Plan) -> PlanOut:
@@ -177,6 +179,43 @@ def update_plan(account_id: str, plan_id: str, body: PlanUpdate, session: Sessio
         apply(session, plan, PlanAction.PAUSE if paused else PlanAction.RESUME)
     session.commit()
     session.refresh(plan)  # read the amount back as stored, so this matches later reads
+    return plan_out(plan)
+
+
+@router.post("/{plan_id}/skip", response_model=PlanOut)
+def skip_run(account_id: str, plan_id: str, body: SkipIn, session: SessionDep) -> PlanOut:
+    """Skip a plan's next run. The runs after it keep their times.
+
+    `run_at` names the run, so repeating the request can't skip a second one. It is refused if
+    that run has already happened or isn't the plan's next one.
+    """
+    # Locked, so the scheduler either posts this run first or never sees it.
+    plan = get_plan(session, account_id, plan_id, lock=True)
+    run_at = body.run_at.astimezone(UTC)
+    recorded = session.scalars(
+        select(PlanRun).where(PlanRun.plan_id == plan.id, PlanRun.scheduled_for == run_at)
+    ).first()
+    if recorded is not None:
+        if recorded.reason == SKIPPED_BY_OWNER:
+            return plan_out(plan)
+        raise HTTPException(409, "That run has already happened")
+    if plan.status != PlanStatus.ACTIVE:
+        raise HTTPException(409, "Resume the plan before skipping a run")
+    if run_at != plan.next_run_at:
+        raise HTTPException(409, "That isn't the plan's next run")
+    session.add(
+        PlanRun(
+            plan_id=plan.id,
+            scheduled_for=run_at,
+            status=RunStatus.SKIPPED,
+            reason=SKIPPED_BY_OWNER,
+        )
+    )
+    plan.next_run_at = next_run_at_or_after(
+        plan.anchor_at, Cadence(plan.cadence), run_at + timedelta(microseconds=1)
+    )
+    session.commit()
+    session.refresh(plan)
     return plan_out(plan)
 
 

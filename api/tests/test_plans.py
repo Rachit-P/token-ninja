@@ -209,3 +209,52 @@ def test_a_refused_change_leaves_the_plan_alone(client, account, body, change, d
     if detail:
         assert res.json()["detail"] == detail
     assert client.get(url).json() == plan
+
+
+def skip(client, account, plan, run_at=None):
+    return client.post(
+        f"/v1/accounts/{account}/plans/{plan['id']}/skip",
+        json={"run_at": run_at or plan["next_run_at"]},
+    )
+
+
+def test_skip_the_next_run_and_keep_the_schedule(client, account):
+    start = datetime(2030, 1, 31, 9, tzinfo=UTC)
+    body = sip(cadence="monthly", start_at=start.isoformat())
+    plan = client.post(f"/v1/accounts/{account}/plans", json=body).json()
+
+    res = skip(client, account, plan)
+    assert res.status_code == 200
+    skipped = res.json()
+    assert datetime.fromisoformat(skipped["next_run_at"]) == datetime(2030, 2, 28, 9, tzinfo=UTC)
+    assert {**skipped, "next_run_at": plan["next_run_at"]} == plan
+
+    # A retry names the same run, so it doesn't skip February too.
+    assert skip(client, account, plan).json() == skipped
+    [run] = client.get(f"/v1/accounts/{account}/plans/{plan['id']}/runs").json()["runs"]
+    assert (run["status"], run["reason"]) == ("skipped", "Skipped by you")
+
+    # Back on the 31st afterwards, and a pause doesn't bring the skipped run back.
+    assert datetime.fromisoformat(skip(client, account, skipped).json()["next_run_at"]) == datetime(
+        2030, 3, 31, 9, tzinfo=UTC
+    )
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    client.patch(url, json={"status": "paused"})
+    resumed = client.patch(url, json={"status": "active"}).json()
+    assert datetime.fromisoformat(resumed["next_run_at"]) == datetime(2030, 3, 31, 9, tzinfo=UTC)
+
+
+def test_only_the_next_run_of_an_active_plan_can_be_skipped(client, account):
+    plan = client.post(f"/v1/accounts/{account}/plans", json=sip()).json()
+    res = skip(client, account, plan, run_at="2030-01-01T00:00:00Z")
+    assert (res.status_code, res.json()["detail"]) == (409, "That isn't the plan's next run")
+    assert skip(client, account, plan, run_at="2030-01-01T00:00:00").status_code == 422
+
+    url = f"/v1/accounts/{account}/plans/{plan['id']}"
+    client.patch(url, json={"status": "paused"})
+    res = skip(client, account, plan)
+    assert (res.status_code, res.json()["detail"]) == (
+        409,
+        "Resume the plan before skipping a run",
+    )
+    assert skip(client, account, {**plan, "id": "nope"}).status_code == 404

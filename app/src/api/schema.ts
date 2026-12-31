@@ -273,6 +273,29 @@ export interface paths {
         patch: operations["update_plan_v1_accounts__account_id__plans__plan_id__patch"];
         trace?: never;
     };
+    "/v1/accounts/{account_id}/plans/{plan_id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skip Run
+         * @description Skip a plan's next run. The runs after it keep their times.
+         *
+         *     `run_at` names the run, so repeating the request can't skip a second one. It is refused if
+         *     that run has already happened or isn't the plan's next one.
+         */
+        post: operations["skip_run_v1_accounts__account_id__plans__plan_id__skip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts/{account_id}/plans/{plan_id}/runs": {
         parameters: {
             query?: never;
@@ -791,6 +814,16 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "posted" | "skipped";
+        /** SkipIn */
+        SkipIn: {
+            /**
+             * Run At
+             * Format: date-time
+             * @description The run to skip: the plan's current `next_run_at`.
+             * @example 2027-01-07T09:00:00Z
+             */
+            run_at: string;
+        };
         /** SpendingOut */
         SpendingOut: {
             /**
@@ -1432,6 +1465,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PlanUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    skip_run_v1_accounts__account_id__plans__plan_id__skip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkipIn"];
             };
         };
         responses: {

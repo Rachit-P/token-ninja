@@ -84,7 +84,8 @@ type PlansState =
 
 /**
  * Recurring plans: a SIP buys tokens on a schedule and an SWP spends them. The API's scheduler
- * makes each run; this card creates, changes, pauses, resumes and cancels plans.
+ * makes each run; this card creates, changes, pauses, resumes, skips a run of and cancels
+ * plans.
  */
 export function PlansCard({
   currencies,
@@ -108,6 +109,9 @@ export function PlansCard({
   const [actionError, setActionError] = useState<string>();
   // The new amount being typed for one plan, or undefined when no plan is being changed.
   const [draft, setDraft] = useState<{ planId: string; amount: string }>();
+  // The run someone asked to skip, until they confirm. Kept by run time, so the question goes away
+  // by itself if that run posts first.
+  const [skipping, setSkipping] = useState<{ planId: string; runAt: string }>();
   const byId = useMemo(() => new Map(vendors.map((v) => [v.id, v])), [vendors]);
   // A ref, so a new callback from the parent doesn't reset the refresh timer below.
   const onChangeRef = useRef(onChange);
@@ -258,6 +262,32 @@ export function PlansCard({
                     setActionError(undefined);
                   }}
                 />
+              ) : skipping?.planId === plan.id && skipping.runAt === plan.next_run_at ? (
+                <>
+                  <Text style={styles.text}>
+                    Skip the run on {formatWhen(skipping.runAt)}? Later runs stay as planned.
+                  </Text>
+                  <View style={styles.actions}>
+                    <Button
+                      testID="plan-skip-confirm"
+                      label={busy ? 'Skipping…' : 'Skip this run'}
+                      disabled={busy}
+                      onPress={() =>
+                        act(plan.id, () => api.skipNextRun(accountId, plan.id, skipping.runAt))
+                      }
+                    />
+                    <Button
+                      secondary
+                      testID="plan-skip-close"
+                      label="Keep it"
+                      disabled={busy}
+                      onPress={() => {
+                        setSkipping(undefined);
+                        setActionError(undefined);
+                      }}
+                    />
+                  </View>
+                </>
               ) : (
                 <View style={styles.actions}>
                   <Button
@@ -269,6 +299,18 @@ export function PlansCard({
                       act(plan.id, () => api.setPlanPaused(accountId, plan.id, !paused))
                     }
                   />
+                  {plan.next_run_at && (
+                    <Button
+                      secondary
+                      testID={`plan-skip-${plan.id}`}
+                      label="Skip next run"
+                      disabled={busy}
+                      onPress={() => {
+                        setSkipping({ planId: plan.id, runAt: plan.next_run_at! });
+                        setActionError(undefined);
+                      }}
+                    />
+                  )}
                   <Button
                     secondary
                     testID={`plan-edit-${plan.id}`}

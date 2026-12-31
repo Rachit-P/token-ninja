@@ -71,8 +71,9 @@ def transition(plan: Plan, action: PlanAction, now: datetime) -> bool:
         plan.paused_at = now
     elif action is PlanAction.RESUME:
         resume_at = next_run_at_or_after(plan.anchor_at, Cadence(plan.cadence), now)
-        # next_run_at is only later than resume_at if the scheduler already handled runs up to
-        # it (its clock ran ahead of this server's). Going back would only hit recorded runs.
+        # next_run_at is only later than resume_at if runs up to it were already handled: the
+        # owner skipped them, or the scheduler's clock ran ahead of this server's. Going back
+        # would only hit recorded runs.
         plan.next_run_at = max(plan.next_run_at, resume_at)
         plan.paused_at = None
     else:  # cancel

@@ -64,7 +64,7 @@ Stop the API with `pkill -f "uvicorn token_ninja_api"`. For Postgres and the iOS
 - **Plan dashboard, available now:** See every SIP and SWP run in the next 7, 30 or 90 days with the balance after each, the projected balance, the lowest point, runs that won't post because the balance can't cover them, paused plans and the runs they've missed, and runs skipped recently. The API projects it with the scheduler's own rules (`GET /v1/accounts/{id}/plan-dashboard`).
 
 <p align="center">
-  <img src="docs/screenshot-plans.png" alt="The Recurring plans card: a weekly plan buying 10 USD of tokens and a daily plan spending 250 tokens at GPU Cloud, each with its next run time and buttons to pause it, change its amount or cancel it, above a form for a new plan" width="320">
+  <img src="docs/screenshot-plans.png" alt="The Recurring plans card: a weekly plan buying 10 USD of tokens and a daily plan spending 250 tokens at GPU Cloud, each with its next run time and buttons to pause it, skip its next run, change its amount or cancel it, above a form for a new plan" width="320">
   <img src="docs/screenshot-plans-dark.png" alt="The same card in dark mode" width="320">
 </p>
 
@@ -122,6 +122,7 @@ Android (Maestro on an Android emulator) will get its own workflow, reusing the 
 - [x] Export the transaction history as CSV
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [x] Change how much a plan buys or spends, without starting it again
+- [x] Skip a plan's next run, without pausing it
 - [x] Plan dashboard: upcoming runs, projected balance, missed and paused instalments
 - [x] Low-balance alert, with the date your plans will take you below it
 - [x] Spending by vendor over 7, 30 or 90 days
