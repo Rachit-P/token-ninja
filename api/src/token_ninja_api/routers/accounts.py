@@ -133,10 +133,13 @@ def read_ledger(
     session: SessionDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     before_id: Annotated[int | None, Query(ge=1)] = None,
+    kind: EntryKind | None = None,
 ) -> LedgerPage:
-    """The account's entries, newest first."""
+    """The account's entries, newest first. `kind` keeps only purchases or only redemptions."""
     get_account(session, account_id)
     query = select(LedgerEntry).where(LedgerEntry.account_id == account_id)
+    if kind is not None:
+        query = query.where(LedgerEntry.kind == kind)
     if before_id is not None:
         query = query.where(LedgerEntry.id < before_id)
     rows = list(session.scalars(query.order_by(LedgerEntry.id.desc()).limit(limit + 1)))

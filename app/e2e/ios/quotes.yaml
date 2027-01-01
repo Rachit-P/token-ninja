@@ -239,6 +239,22 @@ appId: com.rachitp.tokenninja
 - scrollUntilVisible:
     element: "Bought 30 tokens with 25 INR"
 - assertVisible: "Spent 20 tokens on 5 render-minute at Render Farm"
+# Only what was spent, then everything again
+- scrollUntilVisible:
+    element:
+      id: history-filter-redemption
+    direction: UP
+- tapOn:
+    id: history-filter-redemption
+- extendedWaitUntil:
+    notVisible: "Bought 30 tokens with 25 INR"
+    timeout: 10000
+- assertVisible: "Spent 20 tokens on 5 render-minute at Render Farm"
+- tapOn:
+    id: history-filter-all
+- extendedWaitUntil:
+    visible: "Bought 30 tokens with 25 INR"
+    timeout: 10000
 # The CSV download opens Safari, so only its button is checked here; e2e/web checks the file.
 - scrollUntilVisible:
     element:

@@ -46,6 +46,10 @@ to the ledger. Every buy or spend sends a fresh `Idempotency-Key`, so the client
 resend it after a dropped connection without charging twice. "Download CSV" under History saves
 every transaction, with the balance after each, from the API's `ledger.csv` endpoint.
 
+History can show only what was bought or only what was spent (`src/useFilteredHistory.ts`). The API
+does the filtering, so older entries that aren't loaded yet are found too. The CSV always has
+everything.
+
 "Where your tokens went" (`src/Spending.tsx`) shows the tokens spent at each vendor over the last 7,
 30 or 90 days. It counts manual spends and SWP runs, and reloads whenever the ledger gets a new
 entry.

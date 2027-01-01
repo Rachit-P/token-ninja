@@ -7,6 +7,7 @@ export type PurchaseQuote = Schemas['PurchaseQuoteOut'];
 export type RedemptionQuote = Schemas['RedemptionQuoteOut'];
 export type Account = Schemas['AccountOut'];
 export type LedgerEntry = Schemas['LedgerEntryOut'];
+export type EntryKind = Schemas['EntryKind'];
 export type LedgerPage = Schemas['LedgerPage'];
 export type PostedEntry = Schemas['PostedEntryOut'];
 export type Plan = Schemas['PlanOut'];
@@ -145,10 +146,12 @@ export const api = {
       body: { low_balance_alert: tokens },
       retry: true, // setting the same alert twice is harmless
     }),
-  getLedger: (accountId: string, beforeId?: number, signal?: AbortSignal) =>
+  /** One page of the ledger, newest first: everything, or only one kind of entry. */
+  getLedger: (accountId: string, beforeId?: number, signal?: AbortSignal, kind?: EntryKind) =>
     request<LedgerPage>(
       `/v1/accounts/${encodeURIComponent(accountId)}/ledger?limit=${LEDGER_PAGE_SIZE}` +
-        (beforeId === undefined ? '' : `&before_id=${beforeId}`),
+        (beforeId === undefined ? '' : `&before_id=${beforeId}`) +
+        (kind === undefined ? '' : `&kind=${kind}`),
       { signal },
     ),
   /** Where the whole ledger can be downloaded as CSV. Opened by the browser, not fetched here. */

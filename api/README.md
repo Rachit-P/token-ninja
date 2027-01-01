@@ -42,7 +42,7 @@ more tokens or compute than was paid for.
 | POST | `/v1/accounts` | Create an account `{name}` |
 | GET | `/v1/accounts/{id}` | Account and its token balance |
 | PATCH | `/v1/accounts/{id}` | Set the low-balance alert `{low_balance_alert: "500"}`, or turn it off with `null` |
-| GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`) |
+| GET | `/v1/accounts/{id}/ledger` | Ledger entries, newest first (`limit`, `before_id`, and `kind`: `purchase` or `redemption`) |
 | GET | `/v1/accounts/{id}/ledger.csv` | The whole ledger as a CSV download, oldest first, with the balance after each entry |
 | GET | `/v1/accounts/{id}/spending?days=30` | Tokens spent at each vendor in the last `days` (1 to 90), most first, with the compute units they bought |
 | POST | `/v1/accounts/{id}/purchases` | Buy tokens `{currency, amount}` into the account |

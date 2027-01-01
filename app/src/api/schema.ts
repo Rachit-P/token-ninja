@@ -142,7 +142,7 @@ export interface paths {
         };
         /**
          * Read Ledger
-         * @description The account's entries, newest first.
+         * @description The account's entries, newest first. `kind` keeps only purchases or only redemptions.
          */
         get: operations["read_ledger_v1_accounts__account_id__ledger_get"];
         put?: never;
@@ -1167,6 +1167,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 before_id?: number | null;
+                kind?: components["schemas"]["EntryKind"] | null;
             };
             header?: never;
             path: {
