@@ -108,6 +108,52 @@ test('a wallet keeps a balance and a history of buys and spends', async ({ page 
   expect(rows[2]).toContain(',redemption,-500.00,2000.00,');
 });
 
+test('the history can show only what was bought or only what was spent', async ({ page }) => {
+  await page.getByTestId('wallet-create').click();
+  await expect(page.getByTestId('history-empty')).toBeVisible();
+  await expect(page.getByTestId('history-filter-all')).toHaveCount(0);
+
+  await page.getByTestId('currency-USD').click();
+  await page.getByTestId('purchase-amount').fill('25');
+  await page.getByTestId('purchase-submit').click();
+  await expect(page.getByTestId('wallet-balance')).toHaveText('2500');
+
+  const history = page.locator('[data-testid^="history-entry-"]');
+  await page.getByTestId('history-filter-redemption').click();
+  await expect(page.getByTestId('history-filter-empty')).toHaveText('Nothing spent yet.');
+  await expect(history).toHaveCount(0);
+
+  // A spend made while the filter is on shows up in it.
+  await page.getByTestId('vendor-gpu-cloud').click();
+  await page.getByTestId('redeem-tokens').fill('500');
+  await page.getByTestId('redeem-submit').click();
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText('Spent 500 tokens on 2 GPU-hour at GPU Cloud');
+
+  await page.getByTestId('history-filter-purchase').click();
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText('Bought 2500 tokens with 25 USD');
+
+  await page.getByTestId('history-filter-all').click();
+  await expect(history).toHaveCount(2);
+
+  // 21 older spends: the filter pages through spends alone, 20 at a time.
+  const accountId = await page.evaluate(() => localStorage.getItem('token-ninja.account'));
+  for (let i = 0; i < 21; i++) {
+    const res = await page.request.post(
+      `http://localhost:8000/v1/accounts/${accountId}/redemptions`,
+      { data: { vendor_id: 'gpu-cloud', tokens: '10' } },
+    );
+    expect(res.status()).toBe(201);
+  }
+  await page.reload();
+  await page.getByTestId('history-filter-redemption').click();
+  await expect(history).toHaveCount(20);
+  await page.getByTestId('history-more').click();
+  await expect(history).toHaveCount(22);
+  await expect(page.getByTestId('history-more')).toHaveCount(0);
+});
+
 test('spending is grouped by vendor and follows each spend', async ({ page }) => {
   await page.getByTestId('wallet-create').click();
   await expect(page.getByTestId('spending-empty')).toHaveText(

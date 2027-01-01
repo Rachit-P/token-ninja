@@ -120,6 +120,7 @@ Android (Maestro on an Android emulator) will get its own workflow, reusing the 
 - [x] Light and dark themes, following the device or picked in the app
 - [x] Wallet in the app: balance, buy and spend from it, and transaction history
 - [x] Export the transaction history as CSV
+- [x] Filter the transaction history by bought or spent
 - [x] Token SIP and SWP: scheduled purchases and withdrawals, run exactly once by a scheduler
 - [x] Change how much a plan buys or spends, without starting it again
 - [x] Skip a plan's next run, without pausing it

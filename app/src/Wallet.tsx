@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 
-import { Account, api, ApiError, LedgerEntry, PostedEntry, Vendor } from './api/client';
-import { AmountInput, Button, Card } from './components/ui';
+import { Account, api, ApiError, EntryKind, LedgerEntry, PostedEntry, Vendor } from './api/client';
+import { AmountInput, Button, Card, Chips } from './components/ui';
 import { isPositiveAmount, sanitizeAmount, trimDecimal } from './format';
 import { Colors, useTheme, useThemedStyles } from './theme';
+import { useFilteredHistory } from './useFilteredHistory';
 import { useWallet } from './walletContext';
 import { isLowBalance } from './walletState';
 
@@ -161,12 +162,40 @@ function formatWhen(iso: string): string {
   return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** The wallet's transactions, newest first, a page at a time. */
+type HistoryFilter = 'all' | EntryKind;
+
+const HISTORY_FILTERS: { value: HistoryFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'purchase', label: 'Bought' },
+  { value: 'redemption', label: 'Spent' },
+];
+
+/** The wallet's transactions, newest first, a page at a time: all, or only bought or spent. */
 export function HistoryCard({ vendors }: { vendors: Vendor[] }) {
   const { state, loadingMore, loadMoreError, loadMore } = useWallet();
   const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const [exportError, setExportError] = useState<string>();
+  const [filter, setFilter] = useState<HistoryFilter>('all');
+  const ready = state.status === 'ready' ? state : undefined;
+  const filtered = useFilteredHistory(
+    ready?.account.id,
+    filter === 'all' ? undefined : filter,
+    ready?.balanceAsOf,
+  );
   if (state.status !== 'ready') return null;
+  // `entries` is undefined while the first page of a filter loads.
+  const shown =
+    filter === 'all'
+      ? {
+          entries: state.entries,
+          hasMore: state.nextBeforeId !== undefined,
+          error: loadMoreError,
+          loadingMore,
+          loadMore,
+          retry: undefined,
+        }
+      : filtered;
   const exportCsv = () => {
     setExportError(undefined);
     // The API sends the file as an attachment, so the browser downloads it (Safari on iPhone).
@@ -183,7 +212,21 @@ export function HistoryCard({ vendors }: { vendors: Vendor[] }) {
           No transactions yet.
         </Text>
       )}
-      {state.entries.map((entry) => {
+      {state.entries.length > 0 && (
+        <Chips
+          options={HISTORY_FILTERS}
+          selected={filter}
+          onSelect={setFilter}
+          testIDPrefix="history-filter"
+        />
+      )}
+      {!shown.entries && !shown.error && <ActivityIndicator color={colors.text} />}
+      {state.entries.length > 0 && shown.entries?.length === 0 && (
+        <Text testID="history-filter-empty" style={styles.muted}>
+          {filter === 'purchase' ? 'Nothing bought yet.' : 'Nothing spent yet.'}
+        </Text>
+      )}
+      {shown.entries?.map((entry) => {
         const incoming = entry.kind === 'purchase';
         return (
           <View key={entry.id} testID={`history-entry-${entry.id}`} style={styles.entry}>
@@ -198,15 +241,22 @@ export function HistoryCard({ vendors }: { vendors: Vendor[] }) {
           </View>
         );
       })}
-      {state.nextBeforeId !== undefined && (
+      {shown.hasMore && (
         <Button
           testID="history-more"
-          label={loadingMore ? 'Loading…' : 'Show older'}
-          disabled={loadingMore}
-          onPress={loadMore}
+          label={shown.loadingMore ? 'Loading…' : 'Show older'}
+          disabled={shown.loadingMore}
+          onPress={shown.loadMore}
         />
       )}
-      {loadMoreError && <Text style={styles.error}>{loadMoreError}</Text>}
+      {shown.error && (
+        <Text testID="history-error" style={styles.error}>
+          {shown.error}
+        </Text>
+      )}
+      {shown.error && !shown.entries && shown.retry && (
+        <Button testID="history-retry" label="Try again" onPress={shown.retry} />
+      )}
       {state.entries.length > 0 && (
         <Button testID="history-export" label="Download CSV" secondary onPress={exportCsv} />
       )}

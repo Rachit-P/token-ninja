@@ -95,6 +95,23 @@ def test_ledger_lists_newest_first_with_pagination(client, account):
     assert rest["next_before_id"] is None
 
 
+def test_ledger_can_list_only_purchases_or_only_redemptions(client, account):
+    for amount in ["1", "2", "3"]:
+        buy(client, account, amount)
+        redeem(client, account, amount, vendor="render-farm")
+
+    def tokens(**params):
+        page = client.get(f"/v1/accounts/{account}/ledger", params=params).json()
+        return [e["tokens"] for e in page["entries"]], page["next_before_id"]
+
+    assert tokens(kind="purchase") == (["300.00", "200.00", "100.00"], None)
+    # Pages count only the entries asked for, not the ones left out between them.
+    spent, cursor = tokens(kind="redemption", limit=2)
+    assert spent == ["-3.00", "-2.00"]
+    assert tokens(kind="redemption", limit=2, before_id=cursor) == (["-1.00"], None)
+    assert client.get(f"/v1/accounts/{account}/ledger?kind=gift").status_code == 422
+
+
 def test_rejects_amounts_that_round_to_nothing(client, account):
     assert buy(client, account, "0.001", currency="INR").status_code == 422
     buy(client, account, "1")
